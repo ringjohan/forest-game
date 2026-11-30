@@ -225,3 +225,19 @@ kbd { font: 10px "Avenir Next", sans-serif; border: 1px solid #e4e9dc45; border-
 .space-target b { display: block; width: 30px; height: 30px; margin: 0 auto 6px; border: 2px solid #9fd0ff; border-radius: 50%; box-shadow: 0 0 12px #6fb4ff88; }
 .space-target small { display: block; margin-top: 3px; color: #ffd796; letter-spacing: .08em; }
 .space-target.edge b { border-radius: 0; border: 0; width: 0; height: 0; border-left: 12px solid transparent; border-right: 12px solid transparent; border-bottom: 20px solid #9fd0ff; transform: rotate(calc(var(--angle) + 90deg)); box-shadow: none; }
+
+/* Amusement park rides */
+.ride-fx { position: fixed; inset: 0; z-index: 2; pointer-events: none; opacity: 0;
+  -webkit-backdrop-filter: blur(7px) saturate(1.15); backdrop-filter: blur(7px) saturate(1.15);
+  -webkit-mask-image: radial-gradient(ellipse 62% 58% at 50% 50%, transparent 45%, #000 100%);
+  mask-image: radial-gradient(ellipse 62% 58% at 50% 50%, transparent 45%, #000 100%);
+  background: radial-gradient(ellipse 70% 65% at 50% 50%, transparent 55%, #000a 100%); }
+.riding .hud > :not(#ride-hud):not(#interaction):not(#discovery) { display: none !important; }
+.riding .grain { opacity: 0; }
+.ride-hud { position: absolute; left: 50%; bottom: 34px; transform: translateX(-50%); min-width: 340px; max-width: min(640px, 92vw); padding: 14px 22px 12px;
+  text-align: center; color: #fff; text-shadow: 0 2px 12px #000c; background: linear-gradient(180deg, #2a0f14b8, #12060ad0); border: 1px solid #ffd76a55; border-radius: 10px; backdrop-filter: blur(8px); }
+.ride-hud > span { display: block; font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: #ffd76a; }
+.ride-hud strong { display: block; margin-top: 6px; font: 600 22px/1.25 "Avenir Next", sans-serif; }
+.ride-stats { display: flex; justify-content: center; gap: 22px; margin-top: 8px; font-size: 13px; font-variant-numeric: tabular-nums; color: #ffe9c4; }
+.ride-hud p { margin: 8px 0 0; font-size: 10px; letter-spacing: .08em; color: #ffffffa8; }
+.hud:has(#ride-hud:not([hidden])) .interaction { bottom: 190px; }

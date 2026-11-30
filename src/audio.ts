@@ -1,4 +1,8 @@
+import { FairAudio } from "./tivoli-audio";
+
 export class ForestAudio {
+  /** Fairground sounds share the context and master volume. */
+  readonly fair = new FairAudio();
   private context: AudioContext | undefined;
   private master: GainNode | undefined;
   private nextBird = 0;
@@ -16,6 +20,7 @@ export class ForestAudio {
       this.master = this.context.createGain();
       this.master.gain.value = 0;
       this.master.connect(this.context.destination);
+      this.fair.connect(this.context, this.master);
       const buffer = this.context.createBuffer(1, this.context.sampleRate * 4, this.context.sampleRate);
       const samples = buffer.getChannelData(0);
       let last = 0;

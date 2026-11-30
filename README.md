@@ -40,6 +40,11 @@ krascheffekter, bestående brandskador och möjligheten att komma undan.
 Rymdcentret testas också: gångvägen till hissen, raketens kollision mot
 flygplan, nedräkningen som väntar på rymdens grafik, uppskjutningen,
 asteroidkollision mot den verkliga kraterytan och jordens orientering mot solen.
+Tivolit testas med: Draken simuleras vid olika bildfrekvenser och ska klara
+varvet med verkliga G-krafter, en hel åktur i förstaperson ska kännas i fallet,
+alla andra åk ska gå att kliva på och av, radiobilarna ska krocka utan att
+klämma fast en stillastående bil, alla grindar, stånd och dörrar ska
+nås till fots och Spökhuset ska gå att gå igenom från ingång till utgång.
 De använder spelets riktiga världs- och flygkod
 i webbläsaren utan extra testberoenden.
 
@@ -335,6 +340,53 @@ Planet- och stjärntexturer kommer från Solar System Scope (CC BY 4.0, baserade
 på NASA-data) och stentexturer från ambientCG (CC0); se
 `public/assets/space/CREDITS.txt`. Raketen, rymdcentret, farkosten, asteroiderna
 och alla effekter genereras av spelet.
+
+## Grönveds Tivoli
+
+I skogens sydöstra hörn ligger ett stort tivoli med karusellmusik, ljusslingor,
+stånd och besökare. Följ den röda skylten **Grönveds Tivoli** österut från
+stigen mellan Björkby och Norrhamn. Tivolit syns som en röd slinga på kartan.
+Gå fram till en ingång och tryck **E** för att åka.
+
+| Åk | Vad händer |
+| --- | --- |
+| **Draken** | Berg- och dalbana med kedjelift till 38 meter. Tåget stannar vid kanten innan ett 84° fritt fall, sedan airtime-backe, loop, spiral och en tunnel. Upp till 93 km/h och knappt 5 G. Varvet tar ungefär 50 sekunder. |
+| **Himlahjulet** | Pariserhjul med 16 gungande gondoler och utsikt över hela skogen. |
+| **Karusellen** | Klassisk karusell med hästar som går upp och ner. |
+| **Stjärnflygaren** | Kedjekarusell som hissas 55 meter upp och svänger ut när den snurrar. |
+| **Fritt fall** | 64 meter högt torn. Sätena tippar framåt innan de släpper. |
+| **Radiobilarna** | Du kör själv i 60 sekunder bland andra bilar som studsar mot varandra. |
+
+Åkattraktionerna är fysiksimulerade. Berg- och dalbanan följer en mjuk
+spline med lutning efter farten, och du känner krafterna i förstaperson:
+huvudet trycks bakåt i fallet, synfältet vidgas i farten, kameran skakar och
+kanterna suddas ut. I Draken sitter du i första vagnen med drakhuvudet framför dig.
+
+| Kontroll | Funktion |
+| --- | --- |
+| Dra med musen / piltangenter | Se dig omkring på åket |
+| V | Växla mellan förstaperson och vy utifrån |
+| E | Kliv av när åket står still |
+| W / S, A / D eller piltangenter (radiobil) | Gas / back, sväng · mellanslag bromsar |
+
+**Spökhuset** har sju rum: Entréhallen, Den knackande korridoren, Biblioteket,
+Virveltunneln, Spökmiddagen, Spindelgången och Kryptan. Du går igenom själv i
+förstaperson med en ficklampa. Dörrar slår igen, det knackar, böcker viskar
+"schhh", ett skelett skramlar och fladdermöss flyger förbi. Spöket Sigge är
+snällt och vill gärna prata (**E**). Skrämslen är på låtsas och passar barn.
+
+| Kontroll (i Spökhuset) | Funktion |
+| --- | --- |
+| ← → / dra med musen | Vänd dig |
+| ↑ ↓ / W S | Gå framåt / bakåt |
+| A / D | Kliv åt sidan |
+| E | Prata med Sigge / gå ut genom en dörr |
+
+Längs promenaden står stånd med sockervadd, popcorn, korv med bröd, glass och
+godis, som ger hälsa. Du kan också snurra Lyckohjulet, kasta boll på burkar
+eller ta en ballong som följer med dig. Tivolit är tryggt och upplyst även på
+natten, och varulvar kommer inte in. All musik och alla ljud skapas i
+webbläsaren.
 
 ## Dag, natt och skydd
 

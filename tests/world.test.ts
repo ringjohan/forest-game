@@ -18,6 +18,8 @@ import { Spaceport, PAD, SPACEPORT_BOUNDS } from "../src/spaceport";
 import { createAsteroidShape, AsteroidField, scatterRocks } from "../src/asteroids";
 import { AU, BODY_DATA, earthOrientation, hazardRadius, lonLat } from "../src/space-bodies";
 import { GEARS, bezier, gravityLimit, jumpPath, segmentSphere, speedLimit, travelTime } from "../src/space-nav";
+import { CARS, CoasterTrack, TRACK_STEP, TrainSim } from "../src/tivoli-track";
+import { PARK } from "../src/tivoli-layout";
 
 const results = document.querySelector<HTMLPreElement>("#results")!;
 const lines: string[] = [];
@@ -966,6 +968,169 @@ async function run(): Promise<void> {
     }
     assert(event === "arrest", "Default patrols cannot navigate around real city obstacles to catch the driver");
   }));
+
+  test("Draken completes its circuit at different frame rates with real coaster forces", () => {
+    const track = new CoasterTrack();
+    const force = { vertical: 0, lateral: 0, longitudinal: 0 };
+    for (const dt of [1 / 30, 1 / 60, 1 / 144]) {
+      const sim = new TrainSim(track);
+      sim.dispatch();
+      const phases = new Set<string>();
+      let time = 0, top = 0, highG = -9, lowG = 9, lateral = 0;
+      while (sim.phase !== "arrived" && time < 120) {
+        sim.update(dt);
+        time += dt;
+        phases.add(sim.phase);
+        top = Math.max(top, sim.speed);
+        if (sim.phase !== "run") continue;
+        for (let car = 0; car < CARS; car++) {
+          sim.forces(car, force);
+          highG = Math.max(highG, force.vertical);
+          lowG = Math.min(lowG, force.vertical);
+          lateral = Math.max(lateral, Math.abs(force.lateral));
+        }
+      }
+      assert(sim.phase === "arrived" && sim.s === 0, `Train did not return to the station at ${dt}`);
+      assert(["lift", "hold", "run", "brake"].every(phase => phases.has(phase)), "Lift, edge hold, run or brakes were skipped");
+      assert(sim.stalled === 0, "The train stalled and needed hidden help");
+      assert(top * 3.6 > 85 && top * 3.6 < 100, `Unexpected top speed ${(top * 3.6).toFixed(0)} km/h`);
+      assert(highG > 3.5 && highG < 5.2, `Pull-outs feel wrong: ${highG.toFixed(2)} G`);
+      assert(lowG < -0.6 && lowG > -1.6, `Airtime feels wrong: ${lowG.toFixed(2)} G`);
+      assert(lateral < 1.4, `Banking leaves ${lateral.toFixed(2)} G sideways`);
+      assert(time > 40 && time < 70, `Ride took ${time.toFixed(0)} s`);
+    }
+    // Separate sections never touch, and the train stays above the ground outside the station.
+    const p = track.position;
+    for (let i = 0; i < track.count; i += 3) {
+      if (i * TRACK_STEP > 20 && i * TRACK_STEP < track.brakeStart) assert(p[i * 3 + 1] > 1.2, "Track runs into the ground");
+      for (let j = i + 3; j < track.count; j += 3) {
+        const gap = Math.min(j - i, track.count - (j - i)) * TRACK_STEP;
+        if (gap < 25) continue;
+        assert(Math.hypot(p[i * 3] - p[j * 3], p[i * 3 + 1] - p[j * 3 + 1], p[i * 3 + 2] - p[j * 3 + 2]) > 4, "Two track sections collide");
+      }
+    }
+  });
+
+  test("Riding Draken in first person feels the drop and returns the rider to a free spot", () => {
+    const park = world.tivoli;
+    park.update(0, 0, 1, new THREE.Vector3(0, 0, -500), null);
+    const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 2000);
+    assert(park.interaction(park.coaster.entrance)?.kind === "ride", "Coaster gate has no boarding prompt");
+    park.board(park.coaster);
+    let felt = { high: 0, low: 9, height: 0 }, t = 0;
+    for (; t < 90 && !park.coaster.finished; t += 1 / 60) {
+      park.coaster.update(1 / 60, t, null);
+      park.rideCamera(camera, 1 / 60);
+      felt = { high: Math.max(felt.high, park.feel.g.y), low: Math.min(felt.low, park.feel.g.y), height: Math.max(felt.height, park.coaster.hud.height) };
+      assert(Number.isFinite(camera.position.x) && Number.isFinite(camera.quaternion.w), "Ride camera broke");
+    }
+    assert(park.coaster.finished, "The coaster ride never ended");
+    assert(felt.high > 2.5 && felt.low < 0.4 && felt.height > 35, `Rider did not feel the ride (${felt.high.toFixed(1)} / ${felt.low.toFixed(1)} G, ${felt.height.toFixed(0)} m)`);
+    const exit = park.leaveRide();
+    assert(exit !== null && !world.blocked(exit.position.x, exit.position.z, PLAYER_RADIUS), "Coaster exit is blocked");
+    assert(park.current === null, "Player is still seated after stepping off");
+  });
+
+  test("Every other ride boards, runs its programme and lets the rider step off", () => {
+    const park = world.tivoli;
+    park.update(0, 0, 1, new THREE.Vector3(0, 0, -500), null);
+    const expectations: Record<string, { height: number; speed: number }> = {
+      wheel: { height: 28, speed: 1 }, carousel: { height: 0, speed: 2 }, flyer: { height: 45, speed: 5 },
+      drop: { height: 60, speed: 18 }, bumper: { height: 0, speed: 1.5 },
+    };
+    for (const ride of park.rides.filter(r => r !== park.coaster)) {
+      assert(park.interaction(ride.entrance)?.kind === "ride", `${ride.name} has no boarding prompt at its gate`);
+      assert(!world.blocked(ride.entrance.x, ride.entrance.z, PLAYER_RADIUS), `${ride.name} gate is blocked`);
+      park.board(ride);
+      const input = ride.driven ? { throttle: 1, steer: 0.35, brake: false } : null;
+      let height = 0, speed = 0, t = 0;
+      const eye = new THREE.Vector3(), q = new THREE.Quaternion();
+      for (; t < 150 && !ride.finished; t += 1 / 30) {
+        ride.update(1 / 30, t, input);
+        ride.eye(eye, q);
+        assert(Number.isFinite(eye.y) && Math.abs(q.length() - 1) < 1e-3, `${ride.name} seat transform broke`);
+        height = Math.max(height, ride.hud.height);
+        speed = Math.max(speed, ride.hud.speed);
+      }
+      const want = expectations[ride.id];
+      assert(ride.finished, `${ride.name} never finished`);
+      assert(height >= want.height && speed >= want.speed, `${ride.name} reached only ${height.toFixed(0)} m and ${speed.toFixed(1)} m/s`);
+      const exit = park.leaveRide();
+      assert(exit !== null && !world.blocked(exit.position.x, exit.position.z, PLAYER_RADIUS), `${ride.name} exit is blocked`);
+    }
+  });
+
+  test("Bumper car drivers hit and drive on instead of pinning a parked visitor", () => {
+    const park = world.tivoli, ride = park.bumper;
+    const cars = (ride as unknown as { cars: { x: number; z: number }[] }).cars;
+    park.board(ride);
+    let frames = 0, pinned = 0;
+    for (let t = 0; t < 90 && !ride.finished; t += 1 / 30) {
+      ride.update(1 / 30, t, { throttle: 0, steer: 0, brake: false });
+      const near = cars.slice(1).filter(c => Math.hypot(c.x - cars[0].x, c.z - cars[0].z) < 2.3).length;
+      frames++;
+      if (near >= 3) pinned++;
+    }
+    assert(ride.finished, "Bumper car session never ended");
+    assert(ride.bumps >= 5, `Only ${ride.bumps} bumps on a parked car`);
+    assert(pinned / frames < 0.05, `Parked car was pinned by three or more cars ${(100 * pinned / frames).toFixed(0)}% of the session`);
+    park.leaveRide();
+  });
+
+  test("The park is reachable on foot, with clear paths to every gate, stand and door", () => {
+    const park = world.tivoli;
+    park.update(0, 0, 1, new THREE.Vector3(0, 0, -500), null);
+    const walk = (points: { x: number; z: number }[], label: string) => {
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1], b = points[i];
+        const steps = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.25);
+        for (let k = 0; k <= steps; k++) {
+          const x = a.x + (b.x - a.x) * k / steps, z = a.z + (b.z - a.z) * k / steps;
+          assert(!world.blocked(x, z, PLAYER_RADIUS), `${label} is blocked at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+        }
+      }
+    };
+    const targets = [...park.rides.map(r => ({ name: r.name, at: r.entrance })), { name: "Spökhuset", at: park.ghostEntrance },
+      ...park.stands.map(s => ({ name: s.name, at: s.front }))];
+    for (const { name, at } of targets) {
+      walk([{ x: 0, z: 150 }, { x: 47, z: 150 }, { x: at.x, z: 150 }, { x: at.x, z: at.z }], `Path to ${name}`);
+      assert(park.interaction(at) !== null, `${name} has no prompt`);
+    }
+    for (const [x, z] of [[60, 130], [120, 165], [180, 150], [100, 185]]) {
+      assert(Math.abs(world.heightAt(x, z) - PARK.ground) < 0.05, `Park ground is not level at ${x}, ${z}`);
+    }
+    assert(world.blocked(100, 100, PLAYER_RADIUS), "Visitors can walk onto the coaster grounds");
+    assert(world.blocked(PARK.minX, 120, PLAYER_RADIUS), "The park wall has a hole");
+  });
+
+  test("The haunted house can be walked from the entrance through every room to the exit", () => {
+    const ghost = world.tivoli.ghost;
+    ghost.reset();
+    const route = [[0, 10.6], [0, -10], [3.5, -10], [3.5, -14], [19.5, -14], [19.5, -9.5], [28.5, -9.5], [28.5, 7.5], [23, 7.5], [23, 13.3]];
+    const rooms = new Set<string>();
+    const path: THREE.Vector3[] = [];
+    for (let i = 1; i < route.length; i++) {
+      const [ax, az] = route[i - 1], [bx, bz] = route[i];
+      const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.2);
+      for (let k = 0; k <= steps; k++) {
+        const x = ax + (bx - ax) * k / steps, z = az + (bz - az) * k / steps;
+        assert(!ghost.blocked(x, z, PLAYER_RADIUS), `Haunted house route blocked at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+        rooms.add(ghost.roomAt(x, z));
+        path.push(new THREE.Vector3(x, 0, z));
+      }
+    }
+    assert(rooms.size === 7, `Route visits ${rooms.size} of 7 rooms`);
+    assert(ghost.nearDoor(new THREE.Vector3(23, 0, 13.3)) === "exit", "Exit door is out of reach");
+    assert(ghost.nearDoor(ghost.spawn) === "entrance", "Entrance door is out of reach for scared visitors");
+    assert(ghost.blocked(0, 13, PLAYER_RADIUS) && ghost.blocked(9, -10, PLAYER_RADIUS), "Visitors can walk through walls");
+    // Walking the route at a slow pace sets off each scare.
+    const cues = new Set<string>();
+    const look = new THREE.Vector3(0, 0, -1);
+    path.forEach((p, k) => {
+      for (const event of ghost.update(0.07, k * 0.07, p, p.clone().setY(1.6), look)) cues.add(event.cue);
+    });
+    for (const cue of ["slam", "knock", "whoosh", "shh", "rattle", "spider", "laugh", "bats"]) assert(cues.has(cue), `Scare "${cue}" never happened`);
+  });
 
   results.textContent = `${lines.join("\n")}\n\n${lines.length - failed}/${lines.length} passed`;
   document.body.dataset.result = failed ? "failed" : "passed";

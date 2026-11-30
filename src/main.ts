@@ -23,6 +23,8 @@ import { Jail } from "./jail";
 import { Archery, makeBow } from "./archery";
 import { TREEHOUSE } from "./treehouse";
 import type { TreehouseAction } from "./treehouse";
+import { PARK } from "./tivoli-layout";
+import type { ParkRide, TivoliAction } from "./tivoli";
 import "./style.css";
 
 const icons = {
@@ -45,7 +47,7 @@ function element<T extends HTMLElement>(id: string): T {
 
 element("app").innerHTML = `
   <canvas id="scene" tabindex="0" aria-label="3D-världen Grönved. Använd piltangenterna för att gå."></canvas>
-  <div class="vignette"></div><div class="grain"></div>
+  <div class="vignette"></div><div class="grain"></div><div id="ride-fx" class="ride-fx"></div>
   <header class="topbar">
     <div class="brand">${icon("tree")}<span>Skogsvandrare</span></div>
     <div class="top-actions">
@@ -76,6 +78,7 @@ element("app").innerHTML = `
     <div id="vehicle-hud" class="vehicle-hud" hidden><span id="vehicle-name"></span><strong id="vehicle-speed">0 <small>km/h</small></strong><p>Hastighetsgräns ${SPEED_LIMIT_KMH} km/h · Stanna vid rött<br>↑ / W Gas · ↓ / S Bromsa / backa<br>← → / A D Styr · Space Handbroms · E Kliv ur</p></div>
     <div id="police-hud" class="police-hud" role="status" hidden><strong id="police-title"></strong><p id="police-detail"></p></div>
     <div id="flight-hud" class="vehicle-hud" hidden><span id="flight-name">Grönved Air</span><strong id="flight-speed"></strong><p id="flight-altitude"></p><p>W Gas · S Bromsa · ← → Sväng<br>↓ Stig · ↑ Sjunk · Flygtak 10 000 m<br>V Cockpit / följkamera · E Kliv ur när du parkerat</p></div>
+    <div id="ride-hud" class="ride-hud" hidden><span id="ride-name"></span><strong id="ride-status"></strong><div class="ride-stats"><span id="ride-speed"></span><span id="ride-height"></span><span id="ride-g"></span></div><p id="ride-help"></p></div>
     <div id="launch-hud" class="launch-hud" hidden><div id="launch-timer" class="launch-timer"></div><div id="launch-status" class="launch-status"></div><div class="launch-telemetry"><span id="launch-altitude"></span><span id="launch-speed"></span></div><p class="launch-hint">Enter · Hoppa direkt till rymden</p></div>
     <div id="space-hud" class="space-hud" hidden>
       <div class="space-panel"><div class="small-label">Nordstjärnan · telemetri</div><h2 id="space-title"></h2><p id="space-detail"></p><dl id="space-stats"></dl></div>
@@ -106,6 +109,7 @@ element("app").innerHTML = `
       <p>Grönved Rymdcenter (startplatta LC-1) ligger inne på flygplatsen, väster om landningsbanan. Följ den gula gångvägen från flygplatsens förplats till hissen vid tornets fot och tryck E för att gå ombord på bärraketen Nordstjärnan. Enter hoppar över uppskjutningen. Efter nedräkning, tändning och lyftning tar raketen dig upp i omloppsbana. I rymden kör du själv: W ger gas och lämnar omloppsbanan, S backar, pilarna tippar och girar, A / D rollar, X bromsar. Q / E byter fartväxel, från 100 m/s upp till 1 000 gånger ljusets hastighet, och Shift ger tio gånger mer. Siffertangenterna 1–0 väljer mål (Jorden, Månen, Mars, Venus, Merkurius, asteroidbältet, Jupiter, Saturnus, Uranus, Neptunus): en markör visar riktning, avstånd och beräknad ankomsttid. Sikta på markören och håll W; när du är framme går farkosten själv in i omloppsbana. Samma siffra igen eller J kör autopilot dit. Nära planeter och månar begränsar en gravitationsbroms farten, så att du aldrig flyger förbi eller in i dem i hög fart; långt ute mellan planeterna öppnas de högsta växlarna. B lägger dig i omloppsbana där du är. Space eller F skjuter laser mot asteroider, meteoroider och satelliter. Stora stenar spricker i mindre bitar. T växlar tidsacceleration i omloppsbana. V tar dig in i kapseln: du sitter på förarplatsen bredvid två besättningsmedlemmar, ser ut genom vindrutan och har flygdatorn framför dig. Dra med musen för att vrida på huvudet; V igen ger yttre vy. Undvik asteroiderna: en kollision förstör farkosten och du börjar om vid rymdcentret. H (eller att dyka ner mot jordens atmosfär) startar återinträdet hem.</p>
       <p>Utforska skogens fyra byar. Dagen varar i tre minuter och natten i en och en halv. När varulvarna kommer kan du springa undan, försvara dig eller gå in i ett hus. Inomhus är du trygg och återhämtar hälsa. Tryck E vid sängen för att lägga dig och sova till nästa morgon. Efter en kort sovanimation kliver du upp automatiskt med full hälsa. Spelet pausas när en panel är öppen.</p>
       <p>Följ stigen söderut från starten och sväng vänster mot äppelträdet (markerat på kartan). E vid plankstegen klättrar upp till trädkojan. Öppna skattkistan med E: där finns ett svärd, en pilbåge och ett fiskespö. Stegen på verandans högra sida leder till taket. Välj pilbågen med 2, sikta genom att dra höger musknapp, zooma med scrollhjulet och skjut med vänsterklick eller F. Q växlar siktet. Pilarna är obegränsade. Tjuvar stryker runt kojan efter att skatten hittats; varulvar kommer på natten. En pilträff får dem att försvinna i ett magiskt skimmer. 3 håller fiskespöet; fiske är ännu inte spelbart.</p>
+      <p>Grönveds Tivoli ligger i skogens sydöstra hörn. Följ den röda skylten österut från stigen mellan Björkby och Norrhamn. Gå fram till en ingång och tryck E för att åka: berg- och dalbanan Draken (38 meter fall, loop och spiral), pariserhjulet Himlahjulet, Karusellen, Stjärnflygaren som snurrar 55 meter upp, frittfallstornet Fritt fall och Radiobilarna som du kör själv. På åkattraktionerna sitter du i förstaperson: dra med musen eller använd piltangenterna för att se dig omkring, V byter till en vy utifrån och E kliver av när åket står still. Spökhuset går du igenom själv med ficklampa: ← → vänder dig, ↑ ↓ går och A / D kliver åt sidan. Vid stånden köper du sockervadd, korv och glass (ger hälsa), snurrar Lyckohjulet eller tar en ballong. Tivolit är tryggt även på natten.</p>
       <div class="control-list">
         <div class="control-row"><span>Gå i kamerans riktning</span><span class="keys"><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd></span></div>
         <div class="control-row"><span>Spring</span><kbd>Shift</kbd></div>
@@ -122,6 +126,9 @@ element("app").innerHTML = `
         <div class="control-row"><span>Rymd: fartväxel · laser · tid · kapselvy</span><span>Q / E · Space · T · V</span></div>
         <div class="control-row"><span>Ryggsäck / utrusta svärdet</span><span class="keys"><kbd>B</kbd><kbd>1</kbd></span></div>
         <div class="control-row"><span>Hugg med utrustat svärd</span><kbd>F</kbd></div>
+        <div class="control-row"><span>Tivoli: åk · stånd · prata</span><kbd>E</kbd></div>
+        <div class="control-row"><span>På åket: se dig om · byt vy · kliv av</span><span>Mus / pilar · V · E</span></div>
+        <div class="control-row"><span>Spökhuset: vänd · gå · kliv åt sidan</span><span>← → · ↑ ↓ · A / D</span></div>
         <div class="control-row"><span>Karta / paus</span><span class="keys"><kbd>M</kbd><kbd>Esc</kbd></span></div>
       </div>
       <p>Vid den gröna skogsporten intill terminalen: fortsätt gå norrut längs stigen för att återvända till skogen. E låter dig prata med stadsbor. Stadens caféer, restauranger och butiker har öppna dörrar: tryck E vid skylten ÖPPET för att gå in. Utforska inredningen och prata med personal och gäster. E vid utgångsmattan tar dig tillbaka till samma gata. Gå ut innan du snabbreser.</p>
@@ -353,6 +360,12 @@ async function init(): Promise<void> {
   const survival = new Survival();
   const werewolves = new Werewolves(scene, world);
   const treehouse = world.treehouse;
+  const tivoli = world.tivoli;
+  let currentGhost = false;
+  let ghostPitch = 0;
+  let ghostShake = 0;
+  let parkDiscovered = false;
+  const riding = (): boolean => tivoli.current !== null;
   const archery = new Archery(scene);
   let tool: "bow" | "rod" | null = null;
   let aiming = false;
@@ -425,7 +438,8 @@ async function init(): Promise<void> {
   let lastMapUpdate = 0;
   let locationId = "";
   let cinematicTransition = 0;
-  const indoors = () => jailed || currentHouse !== null || currentVenue !== null;
+  const indoors = () => jailed || currentHouse !== null || currentVenue !== null || currentGhost;
+  const inPark = (): boolean => !inCity && !indoors() && tivoli.contains(player.group.position.x, player.group.position.z);
   const inAirport = (x: number, z: number) => x >= AIRPORT_BOUNDS.minX && x <= AIRPORT_BOUNDS.maxX
     && z >= AIRPORT_BOUNDS.minZ && z <= AIRPORT_BOUNDS.maxZ;
   const globalPosition = () => inCity ? cityToWorld(mapPosition()) : mapPosition().clone();
@@ -454,7 +468,7 @@ async function init(): Promise<void> {
       return globalBlocked(p.x, p.z, radius);
     },
   };
-  const terrain = () => jailed ? jail : currentVenue ? venueInterior : currentHouse ? interior
+  const terrain = () => jailed ? jail : currentVenue ? venueInterior : currentGhost ? tivoli.ghost : currentHouse ? interior
     : !inCity && treehouse.elevated ? treehouse : outdoorTerrain;
   const outsideScene = () => scene;
   const mapPosition = () => indoors() ? outsidePosition : player.group.position;
@@ -582,6 +596,126 @@ async function init(): Promise<void> {
     updateCamera(1);
   }
 
+  function useTivoli(action: TivoliAction): void {
+    if (!grounded || jumpPreparation > 0) { toast("Landa först."); return; }
+    if (action.kind === "ride") {
+      if (police.wanted) { toast("Polisen jagar dig. Skaka av dig dem innan du åker."); return; }
+      boardRide(action.ride);
+    } else if (action.kind === "ghost") enterGhost();
+    else if (action.kind === "stand") {
+      const result = tivoli.useStand(action.stand, player.group);
+      if (result.heal > 0) survival.health = Math.min(100, survival.health + result.heal);
+      toast(result.heal > 0 ? `${result.message} (+${result.heal} hälsa)` : result.message);
+    } else {
+      element("speaker").textContent = action.visitor.name;
+      element("speaker-role").textContent = action.visitor.role;
+      element("dialogue-text").textContent = action.visitor.line;
+      showOverlay("dialogue");
+    }
+  }
+
+  /** Puts the player's seated character exactly on the ride's seat. */
+  function seatPlayer(): void {
+    const ride = tivoli.current;
+    if (!ride) return;
+    ride.seat(player.group.position, player.group.quaternion);
+    player.group.visible = tivoli.view === "chase";
+  }
+
+  function boardRide(ride: ParkRide): void {
+    resetMovement();
+    worldFade = 1;
+    worldFadeColor = "#000000";
+    tivoli.board(ride);
+    player.equipSword(false);
+    player.setSeated(true);
+    tivoli.setBalloonVisible(false);
+    document.body.classList.add("riding");
+    seatPlayer();
+    updateCamera(0);
+    toast(ride.driven ? `${ride.name}! W / S gasar och backar, A / D styr. V byter vy och E kliver ur.`
+      : `Välkommen ombord på ${ride.name}! Dra med musen eller använd piltangenterna för att se dig omkring. V byter vy.`);
+  }
+
+  function exitRide(): void {
+    const exit = tivoli.leaveRide();
+    document.body.classList.remove("riding");
+    player.setSeated(false);
+    tivoli.setBalloonVisible(true);
+    if (!exit) return;
+    const { x, z } = exit.position;
+    player.group.position.set(x, world.heightAt(x, z), z);
+    player.group.rotation.set(0, exit.heading, 0);
+    player.group.visible = true;
+    player.equipSword(survival.equipped);
+    yaw = exit.heading + Math.PI;
+    pitch = 0.3;
+    resetMovement();
+    worldFade = 0.7;
+    worldFadeColor = "#000000";
+    locationId = "";
+    updateCamera(1);
+    toast("Vilken åktur! Tryck E vid ingången om du vill åka igen.");
+  }
+
+  function enterGhost(): void {
+    outsidePosition.copy(tivoli.ghostEntrance);
+    outsideYaw = yaw;
+    currentGhost = true;
+    tivoli.ghost.reset();
+    tivoli.ghost.scene.add(player.group);
+    player.group.position.copy(tivoli.ghost.spawn);
+    player.group.rotation.set(0, Math.PI, 0);
+    player.group.visible = false;
+    yaw = 0;
+    ghostPitch = 0;
+    resetMovement();
+    worldFade = 1;
+    worldFadeColor = "#000000";
+    updateCamera(1);
+    element("bottom-controls").innerHTML = "<span><kbd>←</kbd><kbd>→</kbd> Vänd dig</span><span><kbd>↑</kbd><kbd>↓</kbd> Gå</span><span><kbd>A</kbd> / <kbd>D</kbd> I sidled</span><span><kbd>E</kbd> Dörr</span>";
+    toast("Spökhuset! ← → vänder dig, ↑ ↓ går och A / D kliver åt sidan. Ficklampan lyser dit du tittar. Hitta utgången …");
+  }
+
+  function leaveGhost(door: "entrance" | "exit"): void {
+    currentGhost = false;
+    scene.add(player.group);
+    const spot = door === "exit" ? tivoli.ghostExit : tivoli.ghostEntrance;
+    player.group.position.set(spot.x, world.heightAt(spot.x, spot.z), spot.z);
+    player.group.rotation.set(0, Math.PI, 0);
+    player.group.visible = true;
+    yaw = 0;
+    pitch = 0.3;
+    resetMovement();
+    locationId = "";
+    worldFade = 0.8;
+    worldFadeColor = "#000000";
+    updateCamera(1);
+    element("bottom-controls").innerHTML = "<span><kbd>Space</kbd> Hoppa</span><span><kbd>Shift</kbd> Spring</span><span><kbd>F</kbd> Svärdshugg</span>";
+    toast(door === "exit" ? "Du klarade dig igenom hela Spökhuset! Modigt gjort!" : "Du smög ut genom ingången. Spökena vinkar hej då!");
+  }
+
+  function updateTivoli(dt: number): void {
+    const input = tivoli.current?.driven ? {
+      throttle: Number(keys.has("ArrowUp") || keys.has("KeyW")) - Number(keys.has("ArrowDown") || keys.has("KeyS")),
+      steer: Number(keys.has("ArrowRight") || keys.has("KeyD")) - Number(keys.has("ArrowLeft") || keys.has("KeyA")),
+      brake: keys.has("Space"),
+    } : null;
+    tivoli.update(dt, elapsed, survival.daylight, globalPosition(), input);
+    seatPlayer();
+    for (const message of tivoli.messages.splice(0)) toast(message);
+    if (currentGhost) {
+      const eye = camera.getWorldPosition(new THREE.Vector3());
+      const look = camera.getWorldDirection(new THREE.Vector3());
+      for (const event of tivoli.ghost.update(dt, elapsed, player.group.position, eye, look)) {
+        audio.fair.cue(event.cue);
+        if (event.shake) ghostShake = Math.max(ghostShake, event.shake);
+        if (event.message && event.cue !== "creak") toast(event.message);
+      }
+    }
+    ghostShake = Math.max(0, ghostShake - dt * 1.5);
+  }
+
   function updateRegion(next: boolean): void {
     if (next === inCity) return;
     aiming = false;
@@ -613,6 +747,7 @@ async function init(): Promise<void> {
   function travel(): void {
     if (!started || overlay) return;
     if (treehouse.elevated || treehouse.climbing) { toast("Klättra ner från äppelträdet innan du snabbreser."); return; }
+    if (riding()) { toast("Kliv av åkattraktionen innan du reser."); return; }
     if (jailed) { toast("Du kan resa igen när fängelsetiden är slut."); return; }
     if (carCrash) { toast("Vänta tills du är tillbaka vid bussterminalen."); return; }
     if (launching() || spaceActive) { toast("Snabbresa fungerar inte under rymdfärden."); return; }
@@ -891,7 +1026,7 @@ async function init(): Promise<void> {
     const event = police.update(dt, {
       position: worldToCity(globalPosition()),
       vehicle: city.activeVehicle,
-      available: !indoors() && !aviation.active && !carCrash && !launching() && !spaceActive,
+      available: !indoors() && !aviation.active && !carCrash && !launching() && !spaceActive && !riding(),
     });
     if (event === "arrest") arrestPlayer(reason);
     else if (event === "escaped") toast("Du skakade av dig polisen. Efterlysningen är avskriven.");
@@ -899,11 +1034,14 @@ async function init(): Promise<void> {
 
   function updateSurvival(dt: number): void {
     const wasNight = survival.night;
-    survival.update(dt, currentHouse !== null || inCity || aviation.active || launching() || spaceActive);
+    const safeInPark = riding() || currentGhost || inPark();
+    survival.update(dt, currentHouse !== null || inCity || aviation.active || launching() || spaceActive || safeInPark);
     if (survival.night !== wasNight) {
-      toast(survival.night ? aviation.active ? "Nattflygning · Du är trygg ombord. Följ banljusen tillbaka till flygplatsen." : inCity ? "Natt över Norrhamn. Fönstren lyser och staden är trygg." : "Natten är här! Sök skydd i ett hus eller utrusta svärdet med 1." : "Solen går upp. Varulvarna drar sig tillbaka.");
+      toast(survival.night && safeInPark ? "Kvällen faller över tivolit och tusentals lampor tänds! Här inne är du trygg." : survival.night ? aviation.active ? "Nattflygning · Du är trygg ombord. Följ banljusen tillbaka till flygplatsen." : inCity ? "Natt över Norrhamn. Fönstren lyser och staden är trygg." : "Natten är här! Sök skydd i ett hus eller utrusta svärdet med 1." : safeInPark ? "Solen går upp över tivolit." : "Solen går upp. Varulvarna drar sig tillbaka.");
     }
-    const hit = !inCity && !aviation.active && !spaceActive && !launching() && werewolves.update(dt, elapsed, mapPosition(), currentHouse !== null, survival);
+    // Light, music and crowds keep werewolves and bandits out of the amusement park.
+    if (safeInPark && werewolves.count) werewolves.clear();
+    const hit = !inCity && !aviation.active && !spaceActive && !launching() && werewolves.update(dt, elapsed, mapPosition(), currentHouse !== null || safeInPark, survival);
     if (hit) toast("En fiende träffade dig! Sök skydd eller försvara dig med F.");
     if (survival.health <= 0) {
       treehouse.level = "ground";
@@ -940,7 +1078,7 @@ async function init(): Promise<void> {
     element("day-status").textContent = `${survival.night ? "Natt" : "Dag"} · ${minutes}:${seconds} till ${survival.night ? "gryning" : "natt"}`;
     element<HTMLProgressElement>("health").value = survival.health;
     element("health-label").textContent = `Hälsa ${Math.ceil(survival.health)} / 100`;
-    element("safety-status").textContent = spaceActive ? "Rymdfärd · Livsuppehållet fungerar" : launching() ? "Uppskjutning · Fastspänd i kapseln" : aviation.crashRemaining > 0 ? "Flygkrasch · Återvänder snart till flygplatsen" : carCrash ? "Bilkrasch · Börjar om vid bussterminalen" : aviation.active ? "Ombord · Trygg flygning" : indoors() ? "Inomhus · Hälsan återhämtas" : inCity ? "Trygg stad · Hälsan återhämtas" : treehouse.elevated ? "Högt i äppelträdet · Fienderna når inte hit" : werewolves.count ? `${werewolves.count} fiender i närheten` : survival.night ? "Natt · Se upp för varulvar" : "Dagsljus · Hälsan återhämtas";
+    element("safety-status").textContent = spaceActive ? "Rymdfärd · Livsuppehållet fungerar" : launching() ? "Uppskjutning · Fastspänd i kapseln" : aviation.crashRemaining > 0 ? "Flygkrasch · Återvänder snart till flygplatsen" : carCrash ? "Bilkrasch · Börjar om vid bussterminalen" : aviation.active ? "Ombord · Trygg flygning" : riding() ? `${tivoli.current!.name} · Spänn fast dig och njut!` : currentGhost ? "Spökhuset · Spökena skrämmer bara på låtsas" : indoors() ? "Inomhus · Hälsan återhämtas" : inCity ? "Trygg stad · Hälsan återhämtas" : inPark() ? "Grönveds Tivoli · Tryggt och upplyst, även på natten" : treehouse.elevated ? "Högt i äppelträdet · Fienderna når inte hit" : werewolves.count ? `${werewolves.count} fiender i närheten` : survival.night ? "Natt · Se upp för varulvar" : "Dagsljus · Hälsan återhämtas";
   }
 
   const mapBase = document.createElement("canvas");
@@ -1004,6 +1142,7 @@ async function init(): Promise<void> {
     ctx.translate(width / 2 - (large ? 330 : position.x) * scale, height / 2 - (large ? 370 : position.z) * scale);
     ctx.scale(scale, scale);
     ctx.drawImage(mapBase, -210, -210, 420, 420);
+    tivoli.drawMap(ctx, large, scale);
     ctx.fillStyle = "#ffcb6b";
     ctx.fillRect(TREEHOUSE.x - 4 / scale, TREEHOUSE.z - 4 / scale, 8 / scale, 8 / scale);
     if (large) {
@@ -1076,6 +1215,11 @@ async function init(): Promise<void> {
     ctx.translate(ox, oy);
     ctx.scale(scale, scale);
     ctx.drawImage(mapBase, 0, 0);
+    ctx.save();
+    ctx.translate(300, 300);
+    ctx.scale(600 / WORLD_SIZE, 600 / WORLD_SIZE);
+    tivoli.drawMap(ctx, false, scale * 600 / WORLD_SIZE);
+    ctx.restore();
     ctx.fillStyle = "#ffcb6b";
     ctx.fillRect(toMap(TREEHOUSE.x) - 4, toMap(TREEHOUSE.z) - 4, 8, 8);
     ctx.font = "10px sans-serif";
@@ -1141,7 +1285,7 @@ async function init(): Promise<void> {
     if (!started) return;
     element("map-title").textContent = "Grönved · Norrhamn · Flygplatsen";
     element("large-map").setAttribute("aria-label", "Sammanhängande världskarta med skogens byar, staden, flygplatsen, planet och din position");
-    element("map-legend").innerHTML = "<span>Vit pil: du / lokalens dörr</span><span>Gul punkt: planet</span><span>Vit punkt: raketen</span><span>Gult: café / fordon</span><span>Rosa: restaurang</span><span>Turkos: butik</span>";
+    element("map-legend").innerHTML = "<span>Vit pil: du / lokalens dörr</span><span>Gul punkt: planet</span><span>Vit punkt: raketen</span><span>Gult: café / fordon</span><span>Rosa: restaurang</span><span>Turkos: butik</span><span>Röd slinga: Draken på Grönveds Tivoli</span>";
     drawMap(largeContext!, true);
     showOverlay(overlay === "map" ? null : "map");
   }
@@ -1168,6 +1312,26 @@ async function init(): Promise<void> {
     if (sleep) return;
     if (launching() || spaceActive) return;
     if (carCrash) { toast("Bilen har exploderat. Du börjar snart om vid bussterminalen."); return; }
+    if (riding()) {
+      const ride = tivoli.current!;
+      if (ride.canLeave) exitRide();
+      else toast(`${ride.name} är igång! Du kan kliva av när åket står still.`);
+      return;
+    }
+    if (currentGhost) {
+      const door = tivoli.ghost.nearDoor(player.group.position);
+      if (door) { leaveGhost(door); return; }
+      if (tivoli.ghost.nearSigge(player.group.position)) {
+        element("speaker").textContent = "Spöket Sigge";
+        element("speaker-role").textContent = "Spökhusets snällaste spöke";
+        element("dialogue-text").textContent = "Bu! Haha, blev du rädd? Jag bor här med mina spökvänner, och vi skrämmer bara på låtsas. Utgången är precis bakom mig. Hälsa på igen om du vågar!";
+        audio.fair.cue("boo");
+        showOverlay("dialogue");
+        return;
+      }
+      toast("Hitta utgången längst bort i huset. Ingångsdörren tar dig ut om det blir för läskigt.");
+      return;
+    }
     if (!inCity && !indoors() && !aviation.active) {
       if (treehouse.climbing) return;
       const action = treehouse.interaction(player.group.position);
@@ -1189,6 +1353,8 @@ async function init(): Promise<void> {
         }
         return;
       }
+      const fair = tivoli.interaction(player.group.position);
+      if (fair) { useTivoli(fair); return; }
     }
     if (jailed) { toast(`Du blir frigiven om ${Math.ceil(jailRemaining)} sekunder. Öppna paneler pausar tiden.`); return; }
     if (aviation.active) {
@@ -1324,6 +1490,14 @@ async function init(): Promise<void> {
       return;
     }
     if (event.code === "KeyM" && started && overlay !== "dialogue") { openMap(); return; }
+    if (riding() && started && !overlay) {
+      if (event.code === "KeyE") { talk(); return; }
+      if (event.code === "KeyV") { tivoli.toggleView(); return; }
+      if (event.code === "KeyB") { openInventory(); return; }
+      if (event.code === "KeyC") { travel(); return; }
+      keys.add(event.code);
+      return;
+    }
     if (event.code === "KeyE") { talk(); return; }
     if (event.code === "KeyC") { travel(); return; }
     if (event.code === "KeyB" && started && (!overlay || overlay === "inventory")) { openInventory(); return; }
@@ -1336,6 +1510,7 @@ async function init(): Promise<void> {
         player.prepareJump();
         return;
       }
+      if (currentGhost && ["KeyF", "Digit1", "Digit2", "Digit3"].includes(event.code)) { toast("Här behövs inga vapen – spökena skrämmer bara på låtsas!"); return; }
       if (event.code === "Digit1") { equipSword(); return; }
       if (event.code === "Digit2") { equipTool("bow"); return; }
       if (event.code === "Digit3") { equipTool("rod"); return; }
@@ -1376,6 +1551,20 @@ async function init(): Promise<void> {
   });
   canvas.addEventListener("pointermove", (event) => {
     if (!dragging || overlay) return;
+    if (riding()) {
+      tivoli.look.yaw = THREE.MathUtils.clamp(tivoli.look.yaw - (event.clientX - lastPointerX) * 0.005, -2.4, 2.4);
+      tivoli.look.pitch = THREE.MathUtils.clamp(tivoli.look.pitch - (event.clientY - lastPointerY) * 0.004, -1.35, 0.9);
+      lastPointerX = event.clientX;
+      lastPointerY = event.clientY;
+      return;
+    }
+    if (currentGhost) {
+      yaw -= (event.clientX - lastPointerX) * 0.005;
+      ghostPitch = THREE.MathUtils.clamp(ghostPitch - (event.clientY - lastPointerY) * 0.004, -0.9, 0.8);
+      lastPointerX = event.clientX;
+      lastPointerY = event.clientY;
+      return;
+    }
     if (spaceActive && space) {
       space.look(event.clientX - lastPointerX, event.clientY - lastPointerY);
       lastPointerX = event.clientX;
@@ -1444,6 +1633,18 @@ async function init(): Promise<void> {
       return;
     }
     if (launching()) return;
+    if (riding()) {
+      const ride = tivoli.current!;
+      if (!ride.driven) {
+        const turn = Number(keys.has("ArrowLeft") || keys.has("KeyA")) - Number(keys.has("ArrowRight") || keys.has("KeyD"));
+        const tilt = Number(keys.has("ArrowUp") || keys.has("KeyW")) - Number(keys.has("ArrowDown") || keys.has("KeyS"));
+        tivoli.look.yaw = THREE.MathUtils.clamp(tivoli.look.yaw + turn * 1.7 * dt, -2.4, 2.4);
+        tivoli.look.pitch = THREE.MathUtils.clamp(tivoli.look.pitch + tilt * 1.1 * dt, -1.35, 0.9);
+      }
+      player.update(dt, 0, elapsed);
+      if (ride.finished) exitRide();
+      return;
+    }
     if (treehouse.climbing) {
       treehouse.update(dt, player.group.position);
       player.group.rotation.y = treehouse.climbHeading;
@@ -1496,11 +1697,15 @@ async function init(): Promise<void> {
         grounded = false;
       }
     }
+    // In the haunted house the arrows turn the head and A / D step sideways, like a first-person walk.
+    if (currentGhost) yaw += (Number(keys.has("ArrowLeft")) - Number(keys.has("ArrowRight"))) * 2.2 * dt;
     const forward = Number(keys.has("ArrowUp") || keys.has("KeyW")) - Number(keys.has("ArrowDown") || keys.has("KeyS"));
-    const right = Number(keys.has("ArrowRight") || keys.has("KeyD")) - Number(keys.has("ArrowLeft") || keys.has("KeyA"));
+    const right = currentGhost ? Number(keys.has("KeyD")) - Number(keys.has("KeyA"))
+      : Number(keys.has("ArrowRight") || keys.has("KeyD")) - Number(keys.has("ArrowLeft") || keys.has("KeyA"));
     moveDirection.set(right * Math.cos(yaw) - forward * Math.sin(yaw), 0, -forward * Math.cos(yaw) - right * Math.sin(yaw));
     if (moveDirection.lengthSq() > 0) moveDirection.normalize();
-    const speed = keys.has("ShiftLeft") || keys.has("ShiftRight") ? 10 : 5.5;
+    const running = keys.has("ShiftLeft") || keys.has("ShiftRight");
+    const speed = currentGhost ? running ? 5 : 3 : running ? 10 : 5.5;
     velocity.lerp(moveDirection.multiplyScalar(speed), 1 - Math.exp(-dt * 12));
     const pos = player.group.position;
     const oldX = pos.x;
@@ -1562,7 +1767,38 @@ async function init(): Promise<void> {
     element("flight-hud").hidden = !aviation.active || aviation.crashRemaining > 0;
     element("vehicle-hud").hidden = !city.activeVehicle;
     element("travel").hidden = indoors() || aviation.active || treehouse.elevated || treehouse.climbing;
-    element("bottom-controls").hidden = jailed || city.activeVehicle !== null || aviation.active || aiming;
+    element("bottom-controls").hidden = jailed || city.activeVehicle !== null || aviation.active || aiming || riding();
+    element("ride-hud").hidden = !riding();
+    element("ride-fx").style.opacity = String(tivoli.rideBlur);
+    if (riding()) {
+      const ride = tivoli.current!;
+      nearNpc = undefined;
+      nearHouse = undefined;
+      setText("location", ride.name);
+      setText("location-detail", ride.hud.status);
+      setText("ride-name", `${ride.name} · ${ride.tagline}`);
+      setText("ride-status", ride.hud.status);
+      setText("ride-speed", `${Math.round(ride.hud.speed * 3.6)} km/h`);
+      setText("ride-height", `${Math.max(0, Math.round(ride.hud.height))} m upp`);
+      setText("ride-g", tivoli.view === "first" ? `${tivoli.feel.g.y.toFixed(1)} G` : "Vy utifrån");
+      setText("ride-help", ride.driven ? "W / S Gas och back · A / D Styr · V Byt vy · E Kliv ur"
+        : `Dra med musen eller ← → ↑ ↓ för att se dig omkring · V ${tivoli.view === "first" ? "Vy utifrån" : "Förstaperson"}${ride.canLeave ? " · E Kliv av" : ""}`);
+      element("interaction").hidden = overlay !== null || !ride.canLeave;
+      element("interaction-text").textContent = "Kliv av";
+      return;
+    }
+    if (currentGhost) {
+      nearNpc = undefined;
+      nearHouse = undefined;
+      const here = player.group.position;
+      setText("location", "Spökhuset");
+      setText("location-detail", tivoli.ghost.roomAt(here.x, here.z));
+      const door = tivoli.ghost.nearDoor(here);
+      const sigge = tivoli.ghost.nearSigge(here);
+      element("interaction").hidden = overlay !== null || (!door && !sigge);
+      element("interaction-text").textContent = door === "exit" ? "Gå ut genom utgången" : door === "entrance" ? "Smit ut genom ingången" : "Prata med spöket Sigge";
+      return;
+    }
     if (jailed) {
       nearNpc = undefined;
       nearHouse = undefined;
@@ -1648,6 +1884,25 @@ async function init(): Promise<void> {
       return;
     }
     const pos = player.group.position;
+    if (!treehouse.elevated && !treehouse.climbing && tivoli.contains(pos.x, pos.z, 2)) {
+      locationId = "tivoli";
+      nearNpc = undefined;
+      nearHouse = undefined;
+      setText("location", "Grönveds Tivoli");
+      setText("location-detail", tivoli.describe(pos.x, pos.z));
+      const action = tivoli.interaction(pos);
+      element("interaction").hidden = overlay !== null || !action;
+      if (action) element("interaction-text").textContent = action.label;
+      if (!parkDiscovered) {
+        parkDiscovered = true;
+        element("discovery-name").textContent = "Grönveds Tivoli";
+        element("discovery-description").textContent = "Berg- och dalbanan Draken, spökhus, pariserhjul, karusell och sockervadd. Välkommen!";
+        element("discovery").classList.add("visible");
+        window.clearTimeout(discoveryTimer);
+        discoveryTimer = window.setTimeout(() => element("discovery").classList.remove("visible"), 5200);
+      }
+      return;
+    }
     if (treehouse.elevated || treehouse.climbing || Math.hypot(pos.x - TREEHOUSE.x, pos.z - TREEHOUSE.z) < 12) {
       locationId = "treehouse";
       nearNpc = undefined;
@@ -1694,6 +1949,24 @@ async function init(): Promise<void> {
     if (spaceActive) return;
     if (spaceport.updateCamera(camera, dt, elapsed)) {
       viewBow.visible = false;
+      return;
+    }
+    if (riding()) {
+      viewBow.visible = false;
+      tivoli.rideCamera(camera, dt);
+      return;
+    }
+    if (currentGhost) {
+      // First person with a flashlight; a gentle step bob and a jolt when something jumps out.
+      viewBow.visible = false;
+      player.group.visible = false;
+      if (camera.fov !== 70) { camera.fov = 70; camera.updateProjectionMatrix(); }
+      const bob = Math.sin(elapsed * 9) * Math.min(1, velocity.length() / 3) * 0.035;
+      camera.up.set(0, 1, 0);
+      camera.position.copy(player.group.position).add(new THREE.Vector3(0, 1.62 + bob, 0));
+      if (ghostShake > 0) camera.position.add(new THREE.Vector3((Math.random() - 0.5) * ghostShake * 0.12, (Math.random() - 0.5) * ghostShake * 0.12, 0));
+      cameraOffset.set(-Math.sin(yaw) * Math.cos(ghostPitch), Math.sin(ghostPitch), -Math.cos(yaw) * Math.cos(ghostPitch));
+      camera.lookAt(target.copy(camera.position).add(cameraOffset));
       return;
     }
     const bowView = aiming && !inCity && !indoors() && !aviation.active && !treehouse.climbing;
@@ -1757,6 +2030,7 @@ async function init(): Promise<void> {
       const local = worldToCity(p);
       if (desiredCamera.y < ground + 0.6 || city.cameraBlocked(local.x, local.y, local.z)
         || treehouse.solidAt(p.x, p.y, p.z, 0.2)
+        || tivoli.solidAt(p.x, p.y, p.z, 0.2)
         || aviation.flightBlocked(p.x, p.y, p.z, 0.2)
         || spaceport.flightBlocked(p.x, p.y, p.z, 0.2)
         || (p.z < FOREST_JOIN && desiredCamera.y < ground + 5 && world.blocked(p.x, p.z, 0.15))) {
@@ -1802,6 +2076,7 @@ async function init(): Promise<void> {
           city.update(dt, survival.daylight, worldToCity(globalPosition()));
           updatePolice(dt);
           if (currentVenue) venueInterior.update(dt, player.group.position);
+          updateTivoli(dt);
         }
       }
       else {
@@ -1810,7 +2085,22 @@ async function init(): Promise<void> {
       }
       world.update(elapsed, dt);
       audio.update(elapsed, survival.night, inCity, aviation.active ? aviation.speed : launching() ? 3 + spaceport.speed * 0.02 : spaceActive ? undefined : city.activeVehicle?.speed,
-        started && !overlay && !currentVenue && !jailed, aviation.active || launching() || spaceActive, police.wanted && !indoors());
+        started && !overlay && !currentVenue && !jailed && !currentGhost, aviation.active || launching() || spaceActive, police.wanted && !indoors());
+      const here = globalPosition();
+      const playing = started && !overlay;
+      const parkDistance = Math.hypot(Math.max(PARK.minX - here.x, 0, here.x - PARK.maxX), Math.max(PARK.minZ - here.z, 0, here.z - PARK.maxZ));
+      const trainDistance = tivoli.coaster.trainPosition.distanceTo(here);
+      audio.fair.update({
+        park: playing && !spaceActive ? THREE.MathUtils.clamp(1 - parkDistance / 140, 0, 1) : 0,
+        organ: playing && !spaceActive ? THREE.MathUtils.clamp(1 - Math.hypot(here.x - 70, here.z - 170) / 70, 0, 1) * (0.55 + Math.min(1, tivoli.carousel.spinning * 2) * 0.45) : 0,
+        ride: playing ? tivoli.current?.sound ?? null : null,
+        ghost: playing && currentGhost,
+        train: playing && !riding() && !currentGhost ? THREE.MathUtils.clamp(tivoli.coaster.sim.speed / 26, 0, 1) * THREE.MathUtils.clamp(1 - trainDistance / 90, 0, 1) : 0,
+      });
+      // Riders on the coaster scream as it drops, heard across the park.
+      if (playing && tivoli.current !== tivoli.coaster && !currentGhost && tivoli.coaster.sound.scream && trainDistance < 170) {
+        audio.fair.cue("scream", THREE.MathUtils.clamp(1 - trainDistance / 170, 0.1, 1) * 0.8);
+      }
       for (let i = 0; i < npcs.length; i++) {
         const npc = npcs[i];
         npc.character.update(dt, 0, elapsed + i * 3);
@@ -1838,7 +2128,7 @@ async function init(): Promise<void> {
         }
       }
       if (spaceActive && space) space.render();
-      else renderer.render(jailed ? jail.scene : currentVenue ? venueInterior.scene : currentHouse ? interior.scene : outsideScene(), camera);
+      else renderer.render(jailed ? jail.scene : currentVenue ? venueInterior.scene : currentGhost ? tivoli.ghost.scene : currentHouse ? interior.scene : outsideScene(), camera);
     }
     requestAnimationFrame(frame);
   }
