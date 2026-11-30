@@ -74,6 +74,10 @@ varvet med verkliga G-krafter, en hel åktur i förstaperson ska kännas i falle
 alla andra åk ska gå att kliva på och av, radiobilarna ska krocka utan att
 klämma fast en stillastående bil, alla grindar, stånd och dörrar ska
 nås till fots och Spökhuset ska gå att gå igenom från ingång till utgång.
+Villa Granås testas genom att gå uppför björkallén och sedan söka sig fram
+till varje rum på båda våningarna, med trappan upp och ner. Testet
+kontrollerar också att väggar, glas och tomrummet över hallen stoppar dig, att
+huset och poolen är stängda för varulvar och att sängarna går att använda.
 De använder spelets riktiga världs- och flygkod
 i webbläsaren utan extra testberoenden.
 
@@ -416,6 +420,43 @@ godis, som ger hälsa. Du kan också snurra Lyckohjulet, kasta boll på burkar
 eller ta en ballong som följer med dig. Tivolit är tryggt och upplyst även på
 natten, och varulvar kommer inte in. All musik och alla ljud skapas i
 webbläsaren.
+
+## Villa Granås
+
+På höjden norr om Björkby ligger Villa Granås, en modern lyxvilla i två våningar
+på en egen tomt med mur, grindar och trädgård. Ta björkallén norrut från stigen
+mot Sjögläntan vid skylten **VILLA GRANÅS ↑**. Uppfarten går runt en
+reflekterande damm med en bronsskulptur fram till entrédörren under taket.
+Förvaltaren Greta väntar vid uppfarten och berättar gärna om huset (**E**).
+
+Villan har sexton rum, och du går in och ut genom samma dörrar som syns utifrån:
+
+| Våning | Rum |
+| --- | --- |
+| **Bottenvåningen** | Entréhallen med svävande trappa och kristallkrona, konstgalleriet, balsalen med speglar och flygel, biblioteket i två plan, köket, vinkällaren i glas, matsalen, salongen, biljard- och cigarrummet med bar, arbetsrummet, poolen och spat med bastu och bubbelpool samt orangeriet med citrusträd |
+| **Övervåningen** | Övre hallen, biblioteksgalleriet, biografen, mastersviten med balkong och öppen spis, marmorbadrummet och gästrummen Tallen och Björken |
+
+Utomhus finns pooldäck med solstolar och parasoller, eldstad, långbord för tio,
+utekök, en parterr med fontän och lavendel samt björkdungar och häckar.
+
+Inne i villan går du i förstaperson. Golv, väggar, trä, sten och tyger har
+fotograferade CC0-texturer. Dagsljuset faller in genom glasfasaderna med
+skuggor och mjuknar längre in i rummen. Lamporna lyser upp rummen kvällstid,
+och speglarna speglar rummen de hänger i. Dörrarna öppnar sig när du närmar dig.
+
+| Kontroll (i villan) | Funktion |
+| --- | --- |
+| ← → / dra med musen | Vänd dig |
+| ↑ ↓ / W S | Gå framåt / bakåt |
+| A / D | Kliv åt sidan |
+| Shift | Gå fortare |
+| E | Sov i en säng på övervåningen |
+
+Villan räknas som inomhus: du är trygg från varulvar och hälsan återhämtas.
+Sängarna i mastersviten och de två gästrummen fungerar som i de andra husen.
+Texturerna finns lokalt med källor och licens i
+`public/assets/mansion/CREDITS.txt`. Allt annat i villan genereras av spelet,
+även möbler, växter, mattor och tavlor.
 
 ## Dag, natt och skydd
 

@@ -20,6 +20,7 @@ import { AU, BODY_DATA, earthOrientation, hazardRadius, lonLat } from "../src/sp
 import { GEARS, bezier, gravityLimit, jumpPath, segmentSphere, speedLimit, travelTime } from "../src/space-nav";
 import { CARS, CoasterTrack, TRACK_STEP, TrainSim } from "../src/tivoli-track";
 import { PARK } from "../src/tivoli-layout";
+import { ESTATE, ESTATE_AVENUE, FLOOR1, ROOMS, STAIRS, VILLA } from "../src/mansion-layout";
 
 const results = document.querySelector<HTMLPreElement>("#results")!;
 const lines: string[] = [];
@@ -1130,6 +1131,115 @@ async function run(): Promise<void> {
       for (const event of ghost.update(0.07, k * 0.07, p, p.clone().setY(1.6), look)) cues.add(event.cue);
     });
     for (const cue of ["slam", "knock", "whoosh", "shh", "rattle", "spider", "laugh", "bats"]) assert(cues.has(cue), `Scare "${cue}" never happened`);
+  });
+
+  test("Villa Granås: every room on both floors is reachable on foot from the avenue, with solid walls and working beds", () => {
+    const villa = world.mansion;
+    type Point = { x: number; z: number };
+    const toWorld = (p: Point): Point => ({ x: VILLA.x + p.x, z: VILLA.z + p.z });
+    const nearStair = (p: Point) => STAIRS.some(s => p.x > s.minX - 0.5 && p.x < s.maxX + 0.5 && p.z > s.minZ - 0.5 && p.z < s.maxZ + 0.5);
+    // The game's own rule: the villa's floor plan wherever it governs the body, the forest elsewhere.
+    const blockedAt = (w: Point) => villa.covers(w.x, w.z, PLAYER_RADIUS) ? villa.blocked(w.x, w.z, PLAYER_RADIUS) : world.blocked(w.x, w.z, PLAYER_RADIUS);
+    const groundAt = (w: Point) => villa.covers(w.x, w.z, 0) || villa.onEstate(w.x, w.z, -0.4) ? villa.heightAt(w.x, w.z) : world.heightAt(w.x, w.z);
+    const visited = new Set<string>();
+    let at = toWorld({ x: 0, z: 0 });
+    const walk = (points: Point[], label: string) => {
+      let lastY = groundAt(at);
+      for (const b of points) {
+        const steps = Math.ceil(Math.hypot(b.x - at.x, b.z - at.z) / 0.2);
+        for (let k = 1; k <= steps; k++) {
+          const p = { x: at.x + (b.x - at.x) * k / steps, z: at.z + (b.z - at.z) * k / steps };
+          villa.track(p.x, p.z, lastY);
+          assert(!blockedAt(p), `${label} is blocked at villa ${(p.x - VILLA.x).toFixed(2)}, ${(p.z - VILLA.z).toFixed(2)} on floor ${villa.level}`);
+          const y = groundAt(p);
+          assert(Math.abs(y - lastY) < 0.45, `${label} has a ${(y - lastY).toFixed(2)} m step at villa ${(p.x - VILLA.x).toFixed(1)}, ${(p.z - VILLA.z).toFixed(1)}`);
+          lastY = y;
+          villa.track(p.x, p.z, y);
+          const room = villa.roomName(p.x, p.z, y);
+          if (room) visited.add(room);
+        }
+        at = b;
+      }
+    };
+    // Breadth-first search over 25 cm cells on one floor (away from the treads), then walk to each room.
+    const STEP = 0.25;
+    const explore = (level: 0 | 1, start: Point, area: { minX: number; maxX: number; minZ: number; maxZ: number }) => {
+      villa.level = level;
+      const nx = Math.round((area.maxX - area.minX) / STEP) + 1, nz = Math.round((area.maxZ - area.minZ) / STEP) + 1;
+      const cell = (i: number) => ({ x: area.minX + (i % nx) * STEP, z: area.minZ + Math.floor(i / nx) * STEP });
+      const from = new Int32Array(nx * nz).fill(-2);
+      const first = Math.round((start.z - area.minZ) / STEP) * nx + Math.round((start.x - area.minX) / STEP);
+      assert(!blockedAt(toWorld(cell(first))), `The search on floor ${level} starts in a wall`);
+      from[first] = -1;
+      const queue = [first];
+      for (let q = 0; q < queue.length; q++) {
+        const i = queue[q], ix = i % nx;
+        for (const n of [ix > 0 ? i - 1 : -1, ix < nx - 1 ? i + 1 : -1, i - nx, i + nx]) {
+          if (n < 0 || n >= nx * nz || from[n] !== -2) continue;
+          const p = cell(n);
+          if (nearStair(p) || blockedAt(toWorld(p))) { from[n] = -3; continue; }
+          from[n] = i;
+          queue.push(n);
+        }
+      }
+      return (room: { minX: number; maxX: number; minZ: number; maxZ: number }) => {
+        const cx = (room.minX + room.maxX) / 2, cz = (room.minZ + room.maxZ) / 2;
+        let best = -1, bestD = Infinity;
+        for (const i of queue) {
+          const p = cell(i);
+          if (p.x < room.minX || p.x > room.maxX || p.z < room.minZ || p.z > room.maxZ) continue;
+          const d = Math.hypot(p.x - cx, p.z - cz);
+          if (d < bestD) { best = i; bestD = d; }
+        }
+        if (best < 0) return null;
+        const path: Point[] = [];
+        for (let i = best; i >= 0; i = from[i]) path.push(toWorld(cell(i)));
+        return path.reverse();
+      };
+    };
+    const tour = (level: 0 | 1, start: Point, area: { minX: number; maxX: number; minZ: number; maxZ: number }) => {
+      const route = explore(level, start, area);
+      for (const room of ROOMS.filter(r => r.level === level && r.id !== "stairtop")) {
+        const path = route(room);
+        assert(path !== null, `${room.name} cannot be reached on floor ${level}`);
+        at = path[0];
+        villa.level = level;
+        walk(path, `The way to ${room.name}`);
+      }
+    };
+    // Up the birch avenue from the Sjögläntan path, through the gate and round the reflecting pool to the canopy.
+    villa.level = 0;
+    at = { x: ESTATE_AVENUE[0].x, z: ESTATE_AVENUE[0].z };
+    walk([...ESTATE_AVENUE.slice(1).map(p => ({ x: p.x, z: p.z })), ...[{ x: 0, z: 44 }, { x: -3, z: 41 }, { x: -8, z: 35 }, { x: -8, z: 26 }, { x: -2, z: 20 }, { x: 0, z: 18 }].map(toWorld)], "The avenue and the forecourt");
+    tour(0, { x: 0, z: 18 }, { minX: -52, maxX: 56, minZ: -20, maxZ: 20 });
+    // The floating stair, up and down again.
+    at = toWorld({ x: -6.9, z: 12.5 });
+    villa.level = 0;
+    walk([toWorld({ x: -6.9, z: 3.1 })], "The stair");
+    assert((villa.level as number) === 1 && Math.abs(villa.heightAt(at.x, at.z) - (ESTATE.ground + FLOOR1)) < 1e-6, "The stair does not reach the upper floor");
+    walk([toWorld({ x: -6.9, z: 12.5 })], "The stair down");
+    assert(villa.level === 0 && Math.abs(villa.heightAt(at.x, at.z) - ESTATE.ground) < 1e-6, "The stair does not lead back to the hall");
+    tour(1, { x: -6.9, z: 3.1 }, { minX: -28, maxX: 28, minZ: -18, maxZ: 15 });
+    for (const room of ROOMS) assert(visited.has(room.name), `${room.name} was never entered`);
+    // Walls, glass, the void over the hall and the stair's open side are solid.
+    const solid = (x: number, z: number, level: 0 | 1) => villa.blocked(VILLA.x + x, VILLA.z + z, PLAYER_RADIUS, level);
+    assert(solid(-20, -2.5, 0) && solid(10, 15, 0) && solid(-18, 15, 0) && solid(0, 8, 1) && solid(-5.6, 8, 0) && solid(15, -2.5, 1), "Walls, glass or the hall void can be walked through");
+    assert(villa.outdoorBlocked(VILLA.x + 10, VILLA.z + 16, 0.5) && villa.outdoorBlocked(VILLA.x + 40, VILLA.z + 14, 0.5) && !villa.outdoorBlocked(VILLA.x, VILLA.z + 40, 0.5), "Werewolves and wildlife can enter the house or the pool, or the forecourt is closed");
+    assert(villa.solidAt(VILLA.x + 10, ESTATE.ground + 2, VILLA.z + 15, 0.1) && !villa.solidAt(VILLA.x, ESTATE.ground + 2, VILLA.z + 8, 0.1), "The facade does not stop cameras and arrows, or the hall is solid");
+    assert(villa.inside(VILLA.x, VILLA.z + 8, ESTATE.ground) && !villa.inside(VILLA.x, VILLA.z + 30, ESTATE.ground), "Shelter inside the house is wrong");
+    // Doorways and every tread are indoors, so the first-person view and shelter never drop out on the way.
+    for (const [x, z] of [[0, 2.5], [28, 0], [-28, 0], [-23, -2.5], [9, -9.4], [-5, -8.75]]) {
+      assert(villa.inside(VILLA.x + x, VILLA.z + z, ESTATE.ground), `The doorway at villa ${x}, ${z} counts as outdoors`);
+    }
+    const stair = STAIRS[0];
+    for (let z = stair.maxZ - 0.1; z > stair.minZ; z -= 0.4) {
+      const y = ESTATE.ground + FLOOR1 * (stair.bottom - z) / (stair.bottom - stair.top);
+      assert(villa.inside(VILLA.x - 6.9, VILLA.z + z, y) && villa.roomName(VILLA.x - 6.9, VILLA.z + z, y) === "Entréhallen", `The stair counts as outdoors at z ${z.toFixed(1)}`);
+    }
+    const bed = villa.bedNear(new THREE.Vector3(VILLA.x + 16.1, ESTATE.ground + FLOOR1, VILLA.z - 4.4));
+    assert(bed !== null && bed.position.y > ESTATE.ground + FLOOR1, "The master bed has no sleep prompt");
+    assert(villa.bedNear(new THREE.Vector3(VILLA.x + 16.1, ESTATE.ground, VILLA.z - 4.4)) === null, "A bed upstairs can be used from the billiard room below");
+    villa.level = 0;
   });
 
   results.textContent = `${lines.join("\n")}\n\n${lines.length - failed}/${lines.length} passed`;

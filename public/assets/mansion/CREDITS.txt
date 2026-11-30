@@ -1,0 +1,29 @@
+Villa Granås - third-party textures
+
+All files are hosted locally with the game. No third-party API is contacted
+while playing. The original creators do not endorse this game.
+
+ambientCG - CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+https://docs.ambientcg.com/license/
+
+marble-white   Marble012      https://ambientcg.com/a/Marble012
+marble-black   Marble016      https://ambientcg.com/a/Marble016
+travertine     Travertine009  https://ambientcg.com/a/Travertine009
+oak-planks     WoodFloor051   https://ambientcg.com/a/WoodFloor051
+herringbone    WoodFloor015   https://ambientcg.com/a/WoodFloor015
+walnut         Wood051        https://ambientcg.com/a/Wood051
+oak            Wood049        https://ambientcg.com/a/Wood049
+concrete       Concrete046    https://ambientcg.com/a/Concrete046
+plaster        Plaster001     https://ambientcg.com/a/Plaster001
+fabric-grey    Fabric030      https://ambientcg.com/a/Fabric030
+fabric-light   Fabric036      https://ambientcg.com/a/Fabric036
+leather        Leather037     https://ambientcg.com/a/Leather037
+carpet         Carpet016      https://ambientcg.com/a/Carpet016
+pool-tiles     Tiles135A      https://ambientcg.com/a/Tiles135A
+gravel         Gravel023      https://ambientcg.com/a/Gravel023
+lawn           Grass004       https://ambientcg.com/a/Grass004
+
+Modifications: colour, OpenGL normal and roughness maps selected from the
+1K JPG packages, some resized to 512 px and all recompressed for local game
+distribution. Maps that were flat or a single colour were left out.

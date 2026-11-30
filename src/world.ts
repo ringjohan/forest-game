@@ -5,6 +5,8 @@ import { onForestApproach } from './geography';
 import { TREEHOUSE, Treehouse } from './treehouse';
 import { PARK, PARK_PATH, insidePark, inVisitorArea, parkWeight } from './tivoli-layout';
 import { Tivoli } from './tivoli';
+import { Mansion } from './mansion';
+import { ESTATE, ESTATE_AVENUE, estateTerrain } from './mansion-layout';
 export type { House } from './world-types';
 
 type Point = { x: number; z: number };
@@ -47,6 +49,7 @@ export const PATHS: readonly (readonly { x: number; z: number }[])[] = [
   [{ x: -99, z: -85 }, { x: -119, z: -112 }, { x: -140, z: -135 }],
   [{ x: 0, z: 45 }, { x: -25, z: 50 }, { x: -51, z: 74 }, { x: -87, z: 85 }],
   PARK_PATH,
+  ESTATE_AVENUE,
   // Reserve and paint each approach before terrain and vegetation are generated.
   ...LANDMARKS.flatMap((village, index) =>
     VILLAGE_LAYOUTS[index % VILLAGE_LAYOUTS.length].map(([dx, dz]) => {
@@ -85,6 +88,8 @@ export class World {
   readonly treehouse: Treehouse;
   /** Grönveds Tivoli in the south-east of the forest. */
   readonly tivoli: Tivoli;
+  /** Villa Granås on its walled estate north of Björkby. */
+  readonly mansion: Mansion;
   private readonly houseList: House[] = [];
   readonly houses: readonly House[] = this.houseList;
   private readonly scene: THREE.Scene;
@@ -107,6 +112,8 @@ export class World {
     // The park exists first so forest placement can steer clear of its fences and rides.
     this.tivoli = new Tivoli();
     scene.add(this.tivoli.group);
+    this.mansion = new Mansion();
+    scene.add(this.mansion.group);
     this.makeTerrain();
     this.prepareBatches();
     this.makeVillages();
@@ -118,6 +125,7 @@ export class World {
     this.makeMountains();
     this.makeCityTrailSigns();
     this.makeTivoliSigns();
+    this.makeEstateAvenue();
     this.makeBirds();
     this.finishBatches();
   }
@@ -154,7 +162,7 @@ export class World {
   }
 
   flightBlocked(x: number, y: number, z: number, radius: number): boolean {
-    if (this.treehouse.solidAt(x, y, z, radius) || this.tivoli.solidAt(x, y, z, radius)) return true;
+    if (this.treehouse.solidAt(x, y, z, radius) || this.tivoli.solidAt(x, y, z, radius) || this.mansion.solidAt(x, y, z, radius)) return true;
     if (Math.abs(x) > HALF + radius + 8 || Math.abs(z) > HALF + radius + 8) return false;
     if (this.treeVolumes.some(tree => y + radius > tree.bottom && y - radius < tree.top
       && Math.hypot(x - tree.x, z - tree.z) < tree.radius + radius)) return true;
@@ -171,7 +179,7 @@ export class World {
 
   projectileBlocked(point: THREE.Vector3): boolean {
     if (point.y <= this.heightAt(point.x, point.z) || this.treehouse.solidAt(point.x, point.y, point.z, 0.04)
-      || this.tivoli.solidAt(point.x, point.y, point.z, 0.04)) return true;
+      || this.tivoli.solidAt(point.x, point.y, point.z, 0.04) || this.mansion.solidAt(point.x, point.y, point.z, 0.04)) return true;
     for (const tree of this.treeVolumes) {
       if (point.y < tree.bottom || point.y > tree.top) continue;
       const radius = point.y < tree.bottom + (tree.top - tree.bottom) * 0.52 ? tree.trunkRadius : tree.radius;
@@ -195,7 +203,7 @@ export class World {
       && !onForestApproach(x, z, radius)) return true;
     // A conservative offset ellipse keeps the capsule safely clear of the waterline.
     if (this.lakeDistance(x, z, radius + 1.5) < 1) return true;
-    if (this.tivoli.blocked(x, z, radius)) return true;
+    if (this.tivoli.blocked(x, z, radius) || this.mansion.outdoorBlocked(x, z, radius)) return true;
     for (const building of this.buildings) {
       const dx = x - building.x;
       const dz = z - building.z;
@@ -298,7 +306,10 @@ export class World {
     height = THREE.MathUtils.lerp(bed, height, smooth(0.94, 1.19, lake));
     height *= 1 - smooth(125, 205, z);
     // The amusement park sits on a level plateau that blends back into the forest.
-    return THREE.MathUtils.lerp(height, PARK.ground, parkWeight(x, z));
+    height = THREE.MathUtils.lerp(height, PARK.ground, parkWeight(x, z));
+    // The villa's estate is a level plateau, sunk a little under its lawns and deep under its pools.
+    const estate = estateTerrain(x, z);
+    return THREE.MathUtils.lerp(height, ESTATE.ground + estate.depth, estate.weight);
   }
 
   private makeTerrain(): void {
@@ -802,7 +813,7 @@ export class World {
   }
 
   private tree(x: number, z: number, type: number, height: number): void {
-    if (insidePark(x, z, 5)) return;
+    if (insidePark(x, z, 5) || this.insideEstate(x, z, 5)) return;
     if (Math.hypot(x - TREEHOUSE.x, z - TREEHOUSE.z) < TREEHOUSE.clearing) return;
     const y = this.heightAt(x, z) - 0.08;
     const radius = height * (type === 2 ? 0.023 : 0.031);
@@ -869,7 +880,7 @@ export class World {
       const z = this.range(-198, 198);
       const path = this.pathDistance(x, z);
       const lake = this.lakeDistance(x, z);
-      if (lake < 1.13 || path < 2.25 || this.insideVillage(x, z, 8) || this.nearBuilding(x, z, 1) || inVisitorArea(x, z, 1.5)) continue;
+      if (lake < 1.13 || path < 2.25 || this.insideVillage(x, z, 8) || this.nearBuilding(x, z, 1) || inVisitorArea(x, z, 1.5) || this.insideEstate(x, z, 1)) continue;
       if (noise(x * 0.11, z * 0.11) < 0.28) continue;
       const y = this.heightAt(x, z);
       const scale = this.range(0.45, 1.1);
@@ -887,7 +898,7 @@ export class World {
     for (let i = 0; i < 800; i++) {
       const x = this.range(-195, 195);
       const z = this.range(-195, 195);
-      if (this.pathDistance(x, z) < 3.2 || this.lakeDistance(x, z) < 1.16 || this.insideVillage(x, z, 24) || insidePark(x, z, 2)) continue;
+      if (this.pathDistance(x, z) < 3.2 || this.lakeDistance(x, z) < 1.16 || this.insideVillage(x, z, 24) || insidePark(x, z, 2) || this.insideEstate(x, z, 2)) continue;
       const y = this.heightAt(x, z);
       const size = this.range(0.35, 0.9);
       for (let j = 0; j < 3; j++) {
@@ -898,7 +909,7 @@ export class World {
     for (let i = 0; i < 340; i++) {
       const x = this.range(-195, 195);
       const z = this.range(-195, 195);
-      if (Math.hypot(x - TREEHOUSE.x, z - TREEHOUSE.z) < TREEHOUSE.clearing || insidePark(x, z, 3)) continue;
+      if (Math.hypot(x - TREEHOUSE.x, z - TREEHOUSE.z) < TREEHOUSE.clearing || insidePark(x, z, 3) || this.insideEstate(x, z, 3)) continue;
       if (this.pathDistance(x, z) < 4.6 || this.insideVillage(x, z, 26) || this.lakeDistance(x, z) < 1.12 || this.blocked(x, z, 2)) continue;
       if (this.inIntroVista(x, z)) continue;
       const size = this.range(0.45, 2.3);
@@ -911,7 +922,7 @@ export class World {
     for (let i = 0; i < 1900; i++) {
       const x = this.range(-160, 160);
       const z = this.range(-170, 100);
-      if (this.pathDistance(x, z) > 3 || this.lakeDistance(x, z) < 1.1) continue;
+      if (this.pathDistance(x, z) > 3 || this.lakeDistance(x, z) < 1.1 || this.insideEstate(x, z, 0)) continue;
       const size = this.range(0.04, 0.13);
       this.add('pebble', x, this.heightAt(x, z) + size * 0.2, z, size, size * 0.35, size * 0.7, '#aaa18a', this.random() * 6.28);
     }
@@ -929,6 +940,10 @@ export class World {
         this.add('branch', x, y + height * 0.83, z, 0.045, height * 0.25, 0.045, '#685238');
       }
     }
+  }
+
+  private insideEstate(x: number, z: number, margin: number): boolean {
+    return Math.abs(x - ESTATE.x) < ESTATE.halfX + margin && Math.abs(z - ESTATE.z) < ESTATE.halfZ + margin;
   }
 
   private insideVillage(x: number, z: number, radius: number): boolean {
@@ -1085,6 +1100,57 @@ export class World {
   }
 
   /** Signposts where the park path leaves the city trail; arrows point east for both directions of travel. */
+  /** An avenue of birches from the Sjögläntan path up to the villa gate, with a signpost at the turn. */
+  private makeEstateAvenue(): void {
+    for (let i = 1; i < ESTATE_AVENUE.length; i++) {
+      const a = ESTATE_AVENUE[i - 1], b = ESTATE_AVENUE[i];
+      const length = Math.hypot(b.x - a.x, b.z - a.z);
+      const nx = (b.z - a.z) / length, nz = -(b.x - a.x) / length;
+      for (let d = i === 1 ? 12 : 4; d < length - 2; d += 8.5) {
+        const t = d / length;
+        for (const side of [-1, 1]) {
+          const x = a.x + (b.x - a.x) * t + nx * side * 4.4;
+          const z = a.z + (b.z - a.z) * t + nz * side * 4.4;
+          if (this.insideVillage(x, z, 4) || this.insideEstate(x, z, 1) || this.lakeDistance(x, z, 4) < 1) continue;
+          this.tree(x, z, 2, this.range(13, 16));
+        }
+      }
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = 256;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Kunde inte skapa skylten till Villa Granås.');
+    context.fillStyle = '#1f2a2c';
+    context.fillRect(0, 0, 1024, 256);
+    context.strokeStyle = '#d6bf86';
+    context.lineWidth = 8;
+    context.strokeRect(14, 14, 996, 228);
+    context.fillStyle = '#efe2bf';
+    context.textAlign = 'center';
+    context.font = '300 78px Georgia, serif';
+    context.fillText('VILLA GRANÅS ↑', 512, 116);
+    context.font = '34px sans-serif';
+    context.fillText('Herrgården i norr · Allén upp genom björkarna', 512, 186);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const start = ESTATE_AVENUE[0];
+    // Facing travellers coming up from Björkby, just before the avenue turns off.
+    const x = start.x - 3.8, z = start.z + 3;
+    const y = this.heightAt(x, z);
+    this.add('wood', x, y + 1.4, z, 0.16, 2.8, 0.16, '#685039');
+    this.obstacle(x, z, 0.25);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(4, 1), new THREE.MeshStandardMaterial({ map: texture, roughness: 0.8 }));
+    sign.position.set(x, y + 2.55, z + 0.05);
+    sign.rotation.y = 0.15;
+    this.scene.add(sign);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(4.1, 1.1, 0.06), new THREE.MeshStandardMaterial({ color: '#3a2c20', roughness: 0.9 }));
+    back.position.set(x, y + 2.55, z);
+    back.rotation.y = 0.15;
+    this.scene.add(back);
+
+  }
+
   private makeTivoliSigns(): void {
     for (const [z, facing, arrow] of [[144, Math.PI, '←'], [156, 0, '→']] as const) {
       const canvas = document.createElement('canvas');

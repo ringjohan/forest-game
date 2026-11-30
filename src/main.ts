@@ -25,6 +25,7 @@ import { Archery, makeBow } from "./archery";
 import { TREEHOUSE } from "./treehouse";
 import type { TreehouseAction } from "./treehouse";
 import { PARK } from "./tivoli-layout";
+import { VILLA } from "./mansion-layout";
 import type { ParkRide, TivoliAction } from "./tivoli";
 import { PostProcessing, softenShadowEdges } from "./post";
 import "./style.css";
@@ -115,6 +116,7 @@ element("app").innerHTML = `
       <p>Utforska skogens fyra byar. Dagen varar i tre minuter och natten i en och en halv. När varulvarna kommer kan du springa undan, försvara dig eller gå in i ett hus. Inomhus är du trygg och återhämtar hälsa. Tryck E vid sängen för att lägga dig och sova till nästa morgon. Efter en kort sovanimation kliver du upp automatiskt med full hälsa. Spelet pausas när en panel är öppen.</p>
       <p>Följ stigen söderut från starten och sväng vänster mot äppelträdet (markerat på kartan). E vid plankstegen klättrar upp till trädkojan. Öppna skattkistan med E: där finns ett svärd, en pilbåge och ett fiskespö. Stegen på verandans högra sida leder till taket. Välj pilbågen med 2, sikta genom att dra höger musknapp, zooma med scrollhjulet och skjut med vänsterklick eller F. Q växlar siktet. Pilarna är obegränsade. Tjuvar stryker runt kojan efter att skatten hittats; varulvar kommer på natten. En pilträff får dem att försvinna i ett magiskt skimmer. 3 håller fiskespöet; fiske är ännu inte spelbart.</p>
       <p>Grönveds Tivoli ligger i skogens sydöstra hörn. Följ den röda skylten österut från stigen mellan Björkby och Norrhamn. Gå fram till en ingång och tryck E för att åka: berg- och dalbanan Draken (38 meter fall, loop och spiral), pariserhjulet Himlahjulet, Karusellen, Stjärnflygaren som snurrar 55 meter upp, frittfallstornet Fritt fall och Radiobilarna som du kör själv. På åkattraktionerna sitter du i förstaperson: dra med musen eller använd piltangenterna för att se dig omkring, V byter till en vy utifrån och E kliver av när åket står still. Spökhuset går du igenom själv med ficklampa: ← → vänder dig, ↑ ↓ går och A / D kliver åt sidan. Vid stånden köper du sockervadd, korv och glass (ger hälsa), snurrar Lyckohjulet eller tar en ballong. Tivolit är tryggt även på natten.</p>
+      <p>Villa Granås ligger på höjden norr om Björkby. Ta björkallén norrut där stigen mot Sjögläntan svänger av. Herrgården har två våningar och sexton rum: balsal, bibliotek i två plan, konstgalleri, kök med vinkällare, matsal, salong, biljardrum, arbetsrum, spa med inomhuspool, orangeri, biograf, mastersvit, två gästrum och marmorbadrum. Inne går du i förstaperson: ← → vänder dig, ↑ ↓ går, A / D kliver åt sidan och musen ser dig omkring. Trappan i entréhallen leder upp. E vid en säng på övervåningen låter dig sova till morgonen. Inne i huset är du trygg även på natten.</p>
       <div class="control-list">
         <div class="control-row"><span>Gå i kamerans riktning</span><span class="keys"><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd></span></div>
         <div class="control-row"><span>Spring</span><kbd>Shift</kbd></div>
@@ -370,11 +372,15 @@ async function init(): Promise<void> {
   const survival = new Survival();
   const werewolves = new Werewolves(scene, world);
   const treehouse = world.treehouse;
+  const mansion = world.mansion;
+  mansion.parkCar(cityAssets.car);
   const tivoli = world.tivoli;
   let currentGhost = false;
   let ghostPitch = 0;
   let ghostShake = 0;
   let parkDiscovered = false;
+  let villaDiscovered = false;
+  let wasInVilla = false;
   const riding = (): boolean => tivoli.current !== null;
   const archery = new Archery(scene);
   let tool: "bow" | "rod" | null = null;
@@ -402,7 +408,7 @@ async function init(): Promise<void> {
   let verticalVelocity = 0;
   let grounded = true;
   let jumpPreparation = 0;
-  let sleep: { time: number; position: THREE.Vector3; rotation: THREE.Quaternion; heading: number } | null = null;
+  let sleep: { time: number; position: THREE.Vector3; rotation: THREE.Quaternion; heading: number; bed: THREE.Vector3; lying: THREE.Quaternion } | null = null;
   const sleepTransition = 0.65;
   const wakeTime = sleepTransition + 1.8;
   const sleepDuration = wakeTime + sleepTransition;
@@ -415,15 +421,17 @@ async function init(): Promise<void> {
     { name: "Alva", role: "Björkbys trädgårdsmästare", color: 0x7d6a4c, look: { build: "female", outfit: "traveller", hairStyle: "bun", hair: 0x9a9289, trousers: 0x4a4434, accent: 0x7a5d46 } as CharacterLook, line: "Välkommen till Björkby, vandrare. Stigen åt höger leder mot Sjögläntan och det stilla vattnet. Åt vänster, uppe bland tallarna, hittar du Tallvik. Men glöm inte att stanna och lyssna på skogen ibland." },
     { name: "Nils", role: "Fiskare i Sjögläntan", color: 0x4f6170, look: { build: "male", outfit: "traveller", hairStyle: "crop", beard: "full", hair: 0x6e5a4a, trousers: 0x3a3a34, accent: 0x8a7b62 } as CharacterLook, line: "God morgon! Det är något särskilt med ljuset över sjön i dag. Här i Sjögläntan låter vi dagarna ta sin tid. Följ stranden en stund om du vill ha en fin utsikt — men vattnet är för djupt för att vada i." },
     { name: "Edda", role: "Tallviks skogsvaktare", color: 0x5c4a38, look: { build: "female", outfit: "traveller", hairStyle: "long", hair: 0x6a3a22, trousers: 0x3e4234, accent: 0x4b5a44 } as CharacterLook, line: "Du hittade hela vägen hit! De äldsta träden står bortom byn. Där finns ingen stig, men du kan vandra fritt mellan stammarna. Grönved är som vackrast när man inte har bråttom någonstans." },
+    { name: "Greta", role: "Förvaltare på Villa Granås", at: { x: VILLA.x - 3.6, z: VILLA.z + 22.5, heading: 0.4 }, color: 0x3d4a52, look: { build: "female", outfit: "casual", hairStyle: "bun", hair: 0x3a2a1e, variant: 2 } as CharacterLook, line: "Välkommen till Villa Granås! Huset står öppet för vandrare, gå bara in genom den stora ekdörren. På bottenvåningen finns balsalen, biblioteket, konstgalleriet, köket med vinkällaren, matsalen, salongen, biljardrummet och arbetsrummet. Spat med inomhuspoolen ligger i östra flygeln och orangeriet i västra. Trappan i entréhallen leder upp till sovrummen, biografen och marmorbadrummet. Är du trött får du gärna sova i mastersviten." },
     { name: "Liv", role: "Värd i den södra byn", color: 0x6b5f78, look: { build: "female", outfit: "casual", hairStyle: "short", hair: 0x2b2119, variant: 0 } as CharacterLook, line: "Här finns alltid ett hus att vila i. När mörkret faller stryker varulvar mellan träden. Gå fram till en dörr och tryck E för att söka skydd. Ditt svärd hänger i skidan vid höften — dra det med 1 eller via ryggsäcken, B." },
   ];
-  const npcs = npcData.map((data, i) => {
-    const landmark = LANDMARKS[i];
+  let village = 0;
+  const npcs = npcData.map((data) => {
+    const landmark = LANDMARKS[data.at ? 0 : village++];
     const character = new Character(data.color, false, data.look);
-    const x = landmark.x + 2.4;
-    const z = landmark.z + 2;
-    character.group.position.set(x, world.heightAt(x, z), z);
-    character.group.rotation.y = 0.3;
+    const spot = data.at ?? { x: landmark.x + 2.4, z: landmark.z + 2, heading: 0.3 };
+    const y = mansion.onEstate(spot.x, spot.z) ? mansion.heightAt(spot.x, spot.z) : world.heightAt(spot.x, spot.z);
+    character.group.position.set(spot.x, y, spot.z);
+    character.group.rotation.y = spot.heading;
     scene.add(character.group);
     return { ...data, character };
   });
@@ -453,6 +461,10 @@ async function init(): Promise<void> {
   let locationId = "";
   let cinematicTransition = 0;
   const indoors = () => jailed || currentHouse !== null || currentVenue !== null || currentGhost;
+  /** Inside Villa Granås the view is first person, as in the haunted house. */
+  const inVilla = (): boolean => !inCity && !indoors() && !aviation.active
+    && mansion.inside(player.group.position.x, player.group.position.z, player.group.position.y);
+  const firstPerson = (): boolean => currentGhost || inVilla();
   const inPark = (): boolean => !inCity && !indoors() && tivoli.contains(player.group.position.x, player.group.position.z);
   const inAirport = (x: number, z: number) => x >= AIRPORT_BOUNDS.minX && x <= AIRPORT_BOUNDS.maxX
     && z >= AIRPORT_BOUNDS.minZ && z <= AIRPORT_BOUNDS.maxZ;
@@ -475,10 +487,13 @@ async function init(): Promise<void> {
   const outdoorTerrain = {
     heightAt(x: number, z: number): number {
       const p = inCity ? cityToWorld(new THREE.Vector3(x, 0, z)) : new THREE.Vector3(x, 0, z);
+      // The villa's floors, stair and level garden; the forest's height field everywhere else.
+      if (!inCity && mansion.onEstate(p.x, p.z, -0.4)) return mansion.heightAt(p.x, p.z);
       return globalHeight(p.x, p.z);
     },
     blocked(x: number, z: number, radius = PLAYER_RADIUS): boolean {
       const p = inCity ? cityToWorld(new THREE.Vector3(x, 0, z)) : new THREE.Vector3(x, 0, z);
+      if (!inCity && mansion.covers(p.x, p.z, radius)) return mansion.blocked(p.x, p.z, radius);
       return globalBlocked(p.x, p.z, radius);
     },
   };
@@ -510,7 +525,7 @@ async function init(): Promise<void> {
   element("equip-sword").addEventListener("click", equipSword);
   function equipTool(next: "bow" | "rod"): void {
     if (!treehouse.opened) { toast("Öppna skattkistan i trädkojan först. Äppelträdet är markerat på kartan."); return; }
-    if (inCity || indoors() || aviation.active || treehouse.climbing) { toast("Använd utrustningen utomhus i skogen, när du klättrat färdigt."); return; }
+    if (inCity || indoors() || inVilla() || aviation.active || treehouse.climbing) { toast("Använd utrustningen utomhus i skogen, när du klättrat färdigt."); return; }
     tool = tool === next ? null : next;
     survival.equipped = false;
     player.equipSword(false);
@@ -525,7 +540,7 @@ async function init(): Promise<void> {
   element("equip-bow").addEventListener("click", () => equipTool("bow"));
   element("equip-rod").addEventListener("click", () => equipTool("rod"));
   function shoot(): void {
-    if (!started || overlay || tool !== "bow" || inCity || indoors() || aviation.active || treehouse.climbing) return;
+    if (!started || overlay || tool !== "bow" || inCity || indoors() || inVilla() || aviation.active || treehouse.climbing) return;
     aiming = true;
     updateCamera(0);
     const direction = camera.getWorldDirection(new THREE.Vector3());
@@ -732,6 +747,8 @@ async function init(): Promise<void> {
 
   function updateRegion(next: boolean): void {
     if (next === inCity) return;
+    // Fast travel can leave straight from the villa; the region sets its own controls.
+    wasInVilla = false;
     aiming = false;
     tool = null;
     player.equipTool(null);
@@ -1049,13 +1066,13 @@ async function init(): Promise<void> {
   function updateSurvival(dt: number): void {
     const wasNight = survival.night;
     const safeInPark = riding() || currentGhost || inPark();
-    survival.update(dt, currentHouse !== null || inCity || aviation.active || launching() || spaceActive || safeInPark);
+    survival.update(dt, currentHouse !== null || inVilla() || inCity || aviation.active || launching() || spaceActive || safeInPark);
     if (survival.night !== wasNight) {
       toast(survival.night && safeInPark ? "Kvällen faller över tivolit och tusentals lampor tänds! Här inne är du trygg." : survival.night ? aviation.active ? "Nattflygning · Du är trygg ombord. Följ banljusen tillbaka till flygplatsen." : inCity ? "Natt över Norrhamn. Fönstren lyser och staden är trygg." : "Natten är här! Sök skydd i ett hus eller utrusta svärdet med 1." : safeInPark ? "Solen går upp över tivolit." : "Solen går upp. Varulvarna drar sig tillbaka.");
     }
     // Light, music and crowds keep werewolves and bandits out of the amusement park.
     if (safeInPark && werewolves.count) werewolves.clear();
-    const hit = !inCity && !aviation.active && !spaceActive && !launching() && werewolves.update(dt, elapsed, mapPosition(), currentHouse !== null || safeInPark, survival);
+    const hit = !inCity && !aviation.active && !spaceActive && !launching() && werewolves.update(dt, elapsed, mapPosition(), currentHouse !== null || inVilla() || safeInPark, survival);
     if (hit) toast("En fiende träffade dig! Sök skydd eller försvara dig med F.");
     if (survival.health <= 0) {
       treehouse.level = "ground";
@@ -1092,7 +1109,7 @@ async function init(): Promise<void> {
     element("day-status").textContent = `${survival.night ? "Natt" : "Dag"} · ${minutes}:${seconds} till ${survival.night ? "gryning" : "natt"}`;
     element<HTMLProgressElement>("health").value = survival.health;
     element("health-label").textContent = `Hälsa ${Math.ceil(survival.health)} / 100`;
-    element("safety-status").textContent = spaceActive ? "Rymdfärd · Livsuppehållet fungerar" : launching() ? "Uppskjutning · Fastspänd i kapseln" : aviation.crashRemaining > 0 ? "Flygkrasch · Återvänder snart till flygplatsen" : carCrash ? "Bilkrasch · Börjar om vid bussterminalen" : aviation.active ? "Ombord · Trygg flygning" : riding() ? `${tivoli.current!.name} · Spänn fast dig och njut!` : currentGhost ? "Spökhuset · Spökena skrämmer bara på låtsas" : indoors() ? "Inomhus · Hälsan återhämtas" : inCity ? "Trygg stad · Hälsan återhämtas" : inPark() ? "Grönveds Tivoli · Tryggt och upplyst, även på natten" : treehouse.elevated ? "Högt i äppelträdet · Fienderna når inte hit" : werewolves.count ? `${werewolves.count} fiender i närheten` : survival.night ? "Natt · Se upp för varulvar" : "Dagsljus · Hälsan återhämtas";
+    element("safety-status").textContent = spaceActive ? "Rymdfärd · Livsuppehållet fungerar" : launching() ? "Uppskjutning · Fastspänd i kapseln" : aviation.crashRemaining > 0 ? "Flygkrasch · Återvänder snart till flygplatsen" : carCrash ? "Bilkrasch · Börjar om vid bussterminalen" : aviation.active ? "Ombord · Trygg flygning" : riding() ? `${tivoli.current!.name} · Spänn fast dig och njut!` : currentGhost ? "Spökhuset · Spökena skrämmer bara på låtsas" : indoors() ? "Inomhus · Hälsan återhämtas" : inVilla() ? "Villa Granås · Inomhus · Hälsan återhämtas" : inCity ? "Trygg stad · Hälsan återhämtas" : inPark() ? "Grönveds Tivoli · Tryggt och upplyst, även på natten" : treehouse.elevated ? "Högt i äppelträdet · Fienderna når inte hit" : werewolves.count ? `${werewolves.count} fiender i närheten` : survival.night ? "Natt · Se upp för varulvar" : "Dagsljus · Hälsan återhämtas";
   }
 
   const mapBase = document.createElement("canvas");
@@ -1157,6 +1174,7 @@ async function init(): Promise<void> {
     ctx.scale(scale, scale);
     ctx.drawImage(mapBase, -210, -210, 420, 420);
     tivoli.drawMap(ctx, large, scale);
+    mansion.drawMap(ctx, large, scale);
     ctx.fillStyle = "#ffcb6b";
     ctx.fillRect(TREEHOUSE.x - 4 / scale, TREEHOUSE.z - 4 / scale, 8 / scale, 8 / scale);
     if (large) {
@@ -1233,6 +1251,7 @@ async function init(): Promise<void> {
     ctx.translate(300, 300);
     ctx.scale(600 / WORLD_SIZE, 600 / WORLD_SIZE);
     tivoli.drawMap(ctx, false, scale * 600 / WORLD_SIZE);
+    mansion.drawMap(ctx, false, scale * 600 / WORLD_SIZE);
     ctx.restore();
     ctx.fillStyle = "#ffcb6b";
     ctx.fillRect(toMap(TREEHOUSE.x) - 4, toMap(TREEHOUSE.z) - 4, 8, 8);
@@ -1467,7 +1486,7 @@ async function init(): Promise<void> {
     if (currentHouse) {
       const interaction = interiorInteraction();
       if (interaction === "sleep") {
-        sleep = { time: 0, position: player.group.position.clone(), rotation: player.group.quaternion.clone(), heading: player.group.rotation.y };
+        sleep = { time: 0, position: player.group.position.clone(), rotation: player.group.quaternion.clone(), heading: player.group.rotation.y, bed: interior.sleepingPosition, lying: interior.sleepingRotation };
         resetMovement();
         player.setSleeping(true);
         toast("Du lägger dig i sängen och somnar ...");
@@ -1476,6 +1495,16 @@ async function init(): Promise<void> {
       return;
     }
     if (nearHouse) { enterHouse(nearHouse); return; }
+    if (inVilla()) {
+      const bed = mansion.bedNear(player.group.position);
+      if (bed && grounded && jumpPreparation === 0) {
+        sleep = { time: 0, position: player.group.position.clone(), rotation: player.group.quaternion.clone(), heading: player.group.rotation.y, bed: bed.position, lying: bed.rotation };
+        resetMovement();
+        player.setSleeping(true);
+        toast(`Du lägger dig i sängen i ${bed.name} och somnar ...`);
+      } else toast("Sängarna finns på övervåningen: mastersviten och de två gästrummen. Gå fram till en säng och tryck E.");
+      return;
+    }
     if (!nearNpc) return;
     element("speaker").textContent = nearNpc.name;
     element("speaker-role").textContent = nearNpc.role;
@@ -1572,7 +1601,7 @@ async function init(): Promise<void> {
       lastPointerY = event.clientY;
       return;
     }
-    if (currentGhost) {
+    if (firstPerson()) {
       yaw -= (event.clientX - lastPointerX) * 0.005;
       ghostPitch = THREE.MathUtils.clamp(ghostPitch - (event.clientY - lastPointerY) * 0.004, -0.9, 0.8);
       lastPointerX = event.clientX;
@@ -1627,8 +1656,8 @@ async function init(): Promise<void> {
     const progress = sleep.time < wakeTime
       ? THREE.MathUtils.smoothstep(sleep.time, 0, sleepTransition)
       : 1 - THREE.MathUtils.smoothstep(sleep.time, wakeTime, sleepDuration);
-    player.group.position.lerpVectors(sleep.position, interior.sleepingPosition, progress);
-    player.group.quaternion.slerpQuaternions(sleep.rotation, interior.sleepingRotation, progress);
+    player.group.position.lerpVectors(sleep.position, sleep.bed, progress);
+    player.group.quaternion.slerpQuaternions(sleep.rotation, sleep.lying, progress);
     player.update(dt, 0, elapsed);
     if (sleep.time >= sleepDuration) {
       player.group.position.copy(sleep.position);
@@ -1712,19 +1741,21 @@ async function init(): Promise<void> {
         grounded = false;
       }
     }
-    // In the haunted house the arrows turn the head and A / D step sideways, like a first-person walk.
-    if (currentGhost) yaw += (Number(keys.has("ArrowLeft")) - Number(keys.has("ArrowRight"))) * 2.2 * dt;
+    // In the haunted house and the villa the arrows turn the head and A / D step sideways, like a first-person walk.
+    const looking = firstPerson();
+    if (looking) yaw += (Number(keys.has("ArrowLeft")) - Number(keys.has("ArrowRight"))) * 2.2 * dt;
     const forward = Number(keys.has("ArrowUp") || keys.has("KeyW")) - Number(keys.has("ArrowDown") || keys.has("KeyS"));
-    const right = currentGhost ? Number(keys.has("KeyD")) - Number(keys.has("KeyA"))
+    const right = looking ? Number(keys.has("KeyD")) - Number(keys.has("KeyA"))
       : Number(keys.has("ArrowRight") || keys.has("KeyD")) - Number(keys.has("ArrowLeft") || keys.has("KeyA"));
     moveDirection.set(right * Math.cos(yaw) - forward * Math.sin(yaw), 0, -forward * Math.cos(yaw) - right * Math.sin(yaw));
     if (moveDirection.lengthSq() > 0) moveDirection.normalize();
     const running = keys.has("ShiftLeft") || keys.has("ShiftRight");
-    const speed = currentGhost ? running ? 5 : 3 : running ? 10 : 5.5;
+    const speed = currentGhost ? running ? 5 : 3 : looking ? running ? 6.5 : 3.4 : running ? 10 : 5.5;
     velocity.lerp(moveDirection.multiplyScalar(speed), 1 - Math.exp(-dt * 12));
     const pos = player.group.position;
     const oldX = pos.x;
     const oldZ = pos.z;
+    if (!inCity && !indoors()) mansion.track(pos.x, pos.z, pos.y);
     const ground = terrain();
     const canStep = (x: number, z: number) => !(inCity && !indoors() && police.checkContact({
       position: new THREE.Vector3(x, pos.y, z), vehicle: null, available: true,
@@ -1758,8 +1789,25 @@ async function init(): Promise<void> {
       const delta = Math.atan2(Math.sin(angle - player.group.rotation.y), Math.cos(angle - player.group.rotation.y));
       player.group.rotation.y += delta * (1 - Math.exp(-dt * 14));
     }
+    if (!inCity && !indoors()) mansion.track(pos.x, pos.z, pos.y);
     player.update(dt, actualSpeed, elapsed, !grounded, verticalVelocity);
     if (!indoors()) updateRegion(globalPosition().z >= FOREST_JOIN);
+    const villa = inVilla();
+    if (villa !== wasInVilla) {
+      wasInVilla = villa;
+      ghostPitch = 0;
+      element("bottom-controls").innerHTML = villa
+        ? "<span><kbd>←</kbd><kbd>→</kbd> Vänd dig</span><span><kbd>↑</kbd><kbd>↓</kbd> Gå</span><span><kbd>A</kbd> / <kbd>D</kbd> I sidled</span><span><kbd>E</kbd> Säng</span>"
+        : "<span><kbd>Space</kbd> Hoppa</span><span><kbd>Shift</kbd> Spring</span><span><kbd>F</kbd> Svärdshugg</span>";
+      if (villa && tool) {
+        // The bow and rod stay in the backpack indoors.
+        aiming = false;
+        tool = null;
+        player.equipTool(null);
+        archery.clear();
+      }
+      if (villa) toast("Välkommen in i Villa Granås. ← → vänder dig, ↑ ↓ går och A / D kliver åt sidan. Dra med musen för att se dig omkring. Trappan i hallen leder upp.");
+    }
   }
 
   function updateDiscovery(): void {
@@ -1899,6 +1947,26 @@ async function init(): Promise<void> {
       return;
     }
     const pos = player.group.position;
+    if (!treehouse.elevated && !treehouse.climbing && mansion.onEstate(pos.x, pos.z, 3)) {
+      locationId = "villa";
+      nearHouse = undefined;
+      nearNpc = npcs.find((npc) => npc.character.group.position.distanceTo(pos) < 3.8);
+      setText("location", "Villa Granås");
+      setText("location-detail", mansion.roomName(pos.x, pos.z, pos.y) ?? "Trädgården · Allén, pooldäcket och orangeriet");
+      const bed = inVilla() ? mansion.bedNear(pos) : null;
+      element("interaction").hidden = overlay !== null || (!bed && !nearNpc);
+      if (bed) element("interaction-text").textContent = `Sov i ${bed.name} · Full hälsa`;
+      else if (nearNpc) element("interaction-text").textContent = `Prata med ${nearNpc.name}`;
+      if (!villaDiscovered) {
+        villaDiscovered = true;
+        element("discovery-name").textContent = "Villa Granås";
+        element("discovery-description").textContent = "En modern herrgård med balsal, bibliotek, spa och orangeri. Dörren står öppen för vandrare.";
+        element("discovery").classList.add("visible");
+        window.clearTimeout(discoveryTimer);
+        discoveryTimer = window.setTimeout(() => element("discovery").classList.remove("visible"), 5200);
+      }
+      return;
+    }
     if (!treehouse.elevated && !treehouse.climbing && tivoli.contains(pos.x, pos.z, 2)) {
       locationId = "tivoli";
       nearNpc = undefined;
@@ -1984,6 +2052,18 @@ async function init(): Promise<void> {
       camera.lookAt(target.copy(camera.position).add(cameraOffset));
       return;
     }
+    if (inVilla()) {
+      // First person through the villa, at eye height, with a soft step bob.
+      viewBow.visible = false;
+      player.group.visible = false;
+      if (camera.fov !== 68) { camera.fov = 68; camera.updateProjectionMatrix(); }
+      const bob = sleep ? 0 : Math.sin(elapsed * 8.5) * Math.min(1, velocity.length() / 3) * 0.025;
+      camera.up.set(0, 1, 0);
+      camera.position.copy(player.group.position).add(new THREE.Vector3(0, sleep ? 0.35 : 1.62 + bob, 0));
+      cameraOffset.set(-Math.sin(yaw) * Math.cos(ghostPitch), Math.sin(ghostPitch), -Math.cos(yaw) * Math.cos(ghostPitch));
+      camera.lookAt(target.copy(camera.position).add(cameraOffset));
+      return;
+    }
     const bowView = aiming && !inCity && !indoors() && !aviation.active && !treehouse.climbing;
     viewBow.visible = bowView && !overlay;
     if (!aviation.active) {
@@ -2046,6 +2126,7 @@ async function init(): Promise<void> {
       if (desiredCamera.y < ground + 0.6 || city.cameraBlocked(local.x, local.y, local.z)
         || treehouse.solidAt(p.x, p.y, p.z, 0.2)
         || tivoli.solidAt(p.x, p.y, p.z, 0.2)
+        || (!inCity && mansion.solidAt(p.x, p.y, p.z, 0.2))
         || aviation.flightBlocked(p.x, p.y, p.z, 0.2)
         || spaceport.flightBlocked(p.x, p.y, p.z, 0.2)
         || (p.z < FOREST_JOIN && desiredCamera.y < ground + 5 && world.blocked(p.x, p.z, 0.15))) {
@@ -2099,6 +2180,10 @@ async function init(): Promise<void> {
         if (!started) player.update(dt, 0, elapsed);
       }
       world.update(elapsed, dt);
+      if (!inCity) {
+        mansion.update(dt, elapsed, survival.daylight, globalPosition(), camera.position);
+        mansion.updateReflections(renderer, scene, survival.daylight, camera.position);
+      }
       audio.update(elapsed, survival.night, inCity, aviation.active ? aviation.speed : launching() ? 3 + spaceport.speed * 0.02 : spaceActive ? undefined : city.activeVehicle?.speed,
         started && !overlay && !currentVenue && !jailed && !currentGhost, aviation.active || launching() || spaceActive, police.wanted && !indoors());
       const here = globalPosition();
