@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { UNGRADED_LAYER } from "./post";
 import { ROCKET, SmokeSystem, createPlume, createRocket, makeSmokeTexture } from "./rocket";
 import type { Plume, RocketParts } from "./rocket";
 
@@ -111,6 +112,9 @@ export class Spaceport {
     this.rocket = createRocket();
     this.plume = createPlume({ r0: 1.8, r1: 3.4, length: 46, core: 0xfff6e0, outer: 0xff9a3c, diamonds: 1, soft: 1.15 });
     this.plumeCore = createPlume({ r0: 1.55, r1: 0.9, length: 14, core: 0xffffff, outer: 0xffe0a0, soft: 2.0 });
+    // Flames are added unclamped on top of the graded frame, like any light source seen directly.
+    this.plume.mesh.layers.set(UNGRADED_LAYER);
+    this.plumeCore.mesh.layers.set(UNGRADED_LAYER);
     this.smoke = new SmokeSystem(makeSmokeTexture());
     this.floodMaterial = new THREE.MeshStandardMaterial({ color: 0xfff6e0, emissive: 0xfff1d0, emissiveIntensity: 0.2 });
     this.build();

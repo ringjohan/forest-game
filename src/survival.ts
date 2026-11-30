@@ -4,6 +4,7 @@ import { PLAYER_RADIUS, SWORD_COOLDOWN_SECONDS, WEREWOLF_RADIUS } from "./combat
 import { Character } from "./character";
 import type { ArrowTarget } from "./archery";
 import { TREEHOUSE } from "./treehouse";
+import { makeWerewolf, prepareWerewolf } from "./werewolf";
 
 export const DAY_SECONDS = 180;
 export const NIGHT_SECONDS = 90;
@@ -58,7 +59,8 @@ export class Survival {
 
 type Werewolf = {
   group: THREE.Group;
-  legs: THREE.Mesh[];
+  legs: THREE.Object3D[];
+  arms: THREE.Object3D[];
   health: number;
   stun: number;
   thief?: Character;
@@ -79,15 +81,11 @@ export class Werewolves {
   private readonly bursts: Burst[] = [];
   private readonly thieves: Character[] = [];
   private spawnTimer = 0;
-  private readonly fur = new THREE.MeshStandardMaterial({ color: 0x454957, roughness: 1 });
-  private readonly muzzle = new THREE.MeshStandardMaterial({ color: 0x777884, roughness: 1 });
-  private readonly eyes = new THREE.MeshStandardMaterial({ color: 0xffd37e, emissive: 0xff921c, emissiveIntensity: 2 });
-  private readonly bodyGeometry = new THREE.SphereGeometry(1, 10, 8);
-  private readonly limbGeometry = new THREE.CapsuleGeometry(0.15, 0.65, 3, 6);
-  private readonly earGeometry = new THREE.ConeGeometry(0.19, 0.45, 5);
   private readonly particleGeometry = new THREE.OctahedronGeometry(0.12);
 
-  constructor(private readonly scene: THREE.Scene, private readonly world: World) {}
+  constructor(private readonly scene: THREE.Scene, private readonly world: World) {
+    prepareWerewolf();
+  }
 
   get count(): number { return this.wolves.length; }
 
@@ -176,42 +174,20 @@ export class Werewolves {
         let character = this.thieves.find(candidate => !this.wolves.some(wolf => wolf.group === candidate.group)
           && !this.bursts.some(burst => burst.vanishing === candidate.group));
         if (!character) {
-          character = new Character(0x694b75, false);
-          const mask = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.1, 0.08), this.fur);
-          mask.position.set(0, 1.9, 0.17);
-          character.group.add(mask);
+          character = new Character(0x2c2a2e, false, { outfit: "thief", build: "male", trousers: 0x232326, accent: 0x1d1c1f });
           this.thieves.push(character);
         }
         character.group.scale.setScalar(1);
         character.group.rotation.set(0, 0, 0);
         character.group.position.set(x, this.world.heightAt(x, z), z);
         this.scene.add(character.group);
-        this.wolves.push({ group: character.group, legs: [], health: 2, stun: 0, thief: character });
+        this.wolves.push({ group: character.group, legs: [], arms: [], health: 2, stun: 0, thief: character });
         return;
       }
-      const group = new THREE.Group();
-      const mesh = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
-        const part = new THREE.Mesh(geometry, material);
-        part.position.set(x, y, z);
-        part.scale.set(sx, sy, sz);
-        part.castShadow = true;
-        group.add(part);
-        return part;
-      };
-      mesh(this.bodyGeometry, this.fur, 0, 1.55, 0, 0.6, 0.85, 0.38);
-      mesh(this.bodyGeometry, this.fur, 0, 2.42, 0.18, 0.4, 0.43, 0.38);
-      mesh(this.bodyGeometry, this.muzzle, 0, 2.26, 0.53, 0.24, 0.2, 0.38);
-      const legs: THREE.Mesh[] = [];
-      for (const side of [-1, 1]) {
-        mesh(this.earGeometry, this.fur, side * 0.27, 2.87, 0.12);
-        mesh(this.bodyGeometry, this.eyes, side * 0.18, 2.48, 0.49, 0.055, 0.045, 0.04);
-        legs.push(mesh(this.limbGeometry, this.fur, side * 0.28, 0.55, 0));
-        const arm = mesh(this.limbGeometry, this.fur, side * 0.66, 1.35, 0.18, 1.2, 1.15, 1.2);
-        arm.rotation.z = side * 0.2;
-      }
+      const { group, legs, arms } = makeWerewolf();
       group.position.set(x, this.world.heightAt(x, z), z);
       this.scene.add(group);
-      this.wolves.push({ group, legs, health: 2, stun: 0 });
+      this.wolves.push({ group, legs, arms, health: 2, stun: 0 });
       return;
     }
     // A crowded area may have no safe spawn; retry later without placing inside obstacles.
@@ -267,8 +243,13 @@ export class Werewolves {
       }
       if (wolf.thief) wolf.thief.update(dt, distance > 1.35 ? 4.1 : 0, elapsed);
       else {
-        wolf.legs[0].rotation.x = Math.sin(elapsed * 10 + i) * 0.6;
-        wolf.legs[1].rotation.x = -wolf.legs[0].rotation.x;
+        const stride = Math.sin(elapsed * 9 + i);
+        wolf.legs[0].rotation.x = stride * 0.55;
+        wolf.legs[1].rotation.x = -stride * 0.55;
+        // Arms swing against the legs and reach forward when close enough to strike.
+        const reach = distance < 3 ? -0.9 : -0.15;
+        wolf.arms[0].rotation.x = THREE.MathUtils.damp(wolf.arms[0].rotation.x, reach - stride * 0.45, 8, dt);
+        wolf.arms[1].rotation.x = THREE.MathUtils.damp(wolf.arms[1].rotation.x, reach + stride * 0.45, 8, dt);
       }
     }
     return hit;

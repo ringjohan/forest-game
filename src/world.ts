@@ -614,9 +614,18 @@ export class World {
         .find(p => this.pathDistance(p.x, p.z) > 2.4 && !this.blocked(p.x, p.z, 2));
       if (bench) {
         const y = this.heightAt(bench.x, bench.z);
-        this.add('wood', bench.x, y + 0.55, bench.z, 2.5, 0.16, 0.65, '#716044', 0.25);
-        for (const side of [-0.85, 0.85]) {
-          this.add('wood', bench.x + side, y + 0.25, bench.z, 0.18, 0.5, 0.55, '#5e4a34');
+        // Slatted park bench with back, armrests and legs, all in the bench's own (yawed) frame.
+        const yaw = 0.25, c = Math.cos(yaw), s = Math.sin(yaw);
+        const slat = (lx: number, ly: number, lz: number, sx: number, sy: number, sz: number, color: string) =>
+          this.add('wood', bench.x + lx * c + lz * s, y + ly, bench.z - lx * s + lz * c, sx, sy, sz, color, yaw);
+        for (const lz of [-0.2, 0, 0.2]) slat(0, 0.5, lz, 2.4, 0.05, 0.16, '#76644a');
+        for (const ly of [0.74, 0.93]) slat(0, ly, -0.33, 2.4, 0.13, 0.04, '#6f5d45');
+        for (const side of [-1.05, 1.05]) {
+          slat(side, 0.53, -0.33, 0.08, 1.06, 0.08, '#55462f');
+          slat(side, 0.24, 0.24, 0.08, 0.48, 0.08, '#55462f');
+          slat(side, 0.44, -0.04, 0.07, 0.07, 0.62, '#55462f');
+          slat(side * 1.04, 0.72, -0.03, 0.08, 0.05, 0.62, '#6a5840');
+          slat(side, 0.62, 0.24, 0.06, 0.2, 0.06, '#55462f');
         }
         this.obstacle(bench.x, bench.z, 1.2);
       }

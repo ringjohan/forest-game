@@ -1,8 +1,11 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { bakeSeated } from "./character-model";
+import type { Slot } from "./character-model";
+import { PLAYER_COAT, PLAYER_LOOK } from "./character";
 
 /** Shared building blocks for the amusement park: merged meshes, signs, bulbs, riders and ride feel. */
-export type Kind = "paint" | "metal" | "wood" | "cloth" | "glass" | "glow" | "rough";
+export type Kind = "paint" | "metal" | "wood" | "cloth" | "glass" | "glow" | "rough" | "skin";
 
 const glowMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: true });
 const materials: Record<Kind, THREE.Material> = {
@@ -13,6 +16,7 @@ const materials: Record<Kind, THREE.Material> = {
   glass: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.06, metalness: 0.25, transparent: true, opacity: 0.38, depthWrite: false }),
   glow: glowMaterial,
   rough: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }),
+  skin: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }),
 };
 
 export function fairMaterial(kind: Kind): THREE.Material { return materials[kind]; }
@@ -40,13 +44,18 @@ export class Builder {
   add(geometry: THREE.BufferGeometry, tint: THREE.ColorRepresentation, kind: Kind, matrix?: THREE.Matrix4): this {
     const part = geometry.index ? geometry.toNonIndexed() : geometry.clone();
     if (matrix) part.applyMatrix4(matrix);
+    // Existing vertex colours (shading baked into people) are kept and tinted.
+    const shading = part.getAttribute("color");
     for (const name of Object.keys(part.attributes)) if (!["position", "normal", "uv"].includes(name)) part.deleteAttribute(name);
     if (!part.getAttribute("uv")) part.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(part.getAttribute("position").count * 2), 2));
     if (!part.getAttribute("normal")) part.computeVertexNormals();
     color.set(tint);
     const count = part.getAttribute("position").count;
     const colors = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) { colors[i * 3] = color.r; colors[i * 3 + 1] = color.g; colors[i * 3 + 2] = color.b; }
+    for (let i = 0; i < count; i++) {
+      const k = shading ? [shading.getX(i), shading.getY(i), shading.getZ(i)] : [1, 1, 1];
+      colors[i * 3] = color.r * k[0]; colors[i * 3 + 1] = color.g * k[1]; colors[i * 3 + 2] = color.b * k[2];
+    }
     part.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     let list = this.parts.get(kind);
     if (!list) this.parts.set(kind, list = []);
@@ -235,56 +244,24 @@ export class Bulbs {
   }
 }
 
-const SKIN = [0xe0b48e, 0xc58d63, 0x8d5b3d, 0xf1caa5];
-const HAIR = [0x3b2c22, 0x7a4b25, 0xd8b26a, 0x1d1712, 0xa63c22];
-const SHIRTS = [0xd94f45, 0x3f7fc4, 0xf2c14e, 0x4fa36b, 0x9a5bc1, 0xf08a4b, 0x2f9fa6, 0xeeeeee];
-const TROUSERS = [0x2d3b55, 0x4a4036, 0x5d6b7a, 0x2a2a2a];
+// Everyday, muted clothes for riders; the colour of the park comes from the rides themselves.
+const SHIRTS = [0x8c4a3f, 0x3f5f7f, 0xa88a4e, 0x4f6f55, 0x6a5a7a, 0x9a6a48, 0x3d6466, 0xd8d2c4, 0x7d4a5c, 0x2f3a4a];
+const RIDER_KIND: Record<Slot, Kind> = { skin: "skin", coat: "cloth", trousers: "cloth", accent: "cloth", leather: "skin", hair: "skin", eye: "paint", metal: "metal", tooled: "skin", fur: "cloth" };
 
 /** The rider's own legs, shown in first person on floorless seats so the drop below the feet is visible. */
 export function addLegs(builder: Builder, matrix: THREE.Matrix4): void {
-  const m = new THREE.Matrix4();
-  const local = (x: number, y: number, z: number, sx: number, sy: number, sz: number, rx = 0) =>
-    m.copy(matrix).multiply(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, 0)), new THREE.Vector3(sx, sy, sz)));
-  for (const side of [-1, 1]) {
-    builder.add(unitCylinder, 0x5d6b7a, "cloth", local(side * 0.11, 0.06, 0.22, 0.08, 0.46, 0.08, Math.PI / 2));
-    builder.add(unitCylinder, 0x5d6b7a, "cloth", local(side * 0.11, -0.2, 0.45, 0.07, 0.46, 0.07, 0.12));
-    builder.add(unitBox, 0x3a2c22, "rough", local(side * 0.11, -0.45, 0.52, 0.12, 0.1, 0.27));
-  }
+  for (const part of bakeSeated(PLAYER_COAT, PLAYER_LOOK, 0, "legs")) builder.add(part.geometry, part.color, RIDER_KIND[part.slot], matrix);
 }
 
 /**
- * A cheap seated rider: one merged mesh, origin on the seat, facing +Z.
+ * A seated rider baked into the ride's merged mesh: origin on the seat, facing +Z.
  * Pose "up" raises the arms, "bar" holds the lap bar, "rail" grips the sides, "horse" straddles a saddle.
  */
 export function addRider(builder: Builder, matrix: THREE.Matrix4, seed: number, pose: "up" | "bar" | "rail" | "horse" = "bar", child = false): void {
-  const s = child ? 0.74 : 1;
-  const pick = <T,>(list: T[], salt: number) => list[Math.abs(Math.floor(Math.sin(seed * 12.9898 + salt * 78.233) * 43758.5453)) % list.length];
-  const skin = pick(SKIN, 1), hair = pick(HAIR, 2), shirt = pick(SHIRTS, 3), trousers = pick(TROUSERS, 4);
-  const m = new THREE.Matrix4();
-  const local = (x: number, y: number, z: number, sx: number, sy: number, sz: number, rx = 0, ry = 0, rz = 0) =>
-    m.copy(matrix).multiply(new THREE.Matrix4().compose(
-      new THREE.Vector3(x * s, y * s, z * s), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx * s, sy * s, sz * s)));
-  builder.add(unitSphere, shirt, "cloth", local(0, 0.36, -0.02, 0.21, 0.32, 0.16));
-  builder.add(unitSphere, skin, "rough", local(0, 0.82, 0, 0.13, 0.15, 0.13));
-  builder.add(unitSphere, hair, "rough", local(0, 0.88, -0.03, 0.135, 0.11, 0.135));
-  for (const side of [-1, 1]) {
-    if (pose === "horse") {
-      builder.add(unitCylinder, trousers, "cloth", local(side * 0.17, -0.08, 0.06, 0.075, 0.42, 0.075, 0.25, 0, side * 0.35));
-      builder.add(unitCylinder, trousers, "cloth", local(side * 0.26, -0.42, 0.1, 0.065, 0.38, 0.065, -0.15));
-    } else {
-      builder.add(unitCylinder, trousers, "cloth", local(side * 0.1, 0.07, 0.2, 0.075, 0.42, 0.075, Math.PI / 2));
-      builder.add(unitCylinder, trousers, "cloth", local(side * 0.1, -0.14, 0.42, 0.065, 0.42, 0.065));
-    }
-    if (pose === "up") {
-      builder.add(unitCylinder, shirt, "cloth", local(side * 0.24, 0.78, 0.02, 0.055, 0.6, 0.055, 0, 0, -side * 0.25));
-      builder.add(unitSphere, skin, "rough", local(side * 0.32, 1.1, 0.04, 0.06, 0.06, 0.06));
-    } else if (pose === "bar") {
-      builder.add(unitCylinder, shirt, "cloth", local(side * 0.2, 0.36, 0.17, 0.055, 0.44, 0.055, 1.1, 0, 0));
-      builder.add(unitSphere, skin, "rough", local(side * 0.17, 0.27, 0.36, 0.06, 0.06, 0.06));
-    } else {
-      builder.add(unitCylinder, shirt, "cloth", local(side * 0.27, 0.35, 0.03, 0.055, 0.42, 0.055, 0.3, 0, side * 0.35));
-      builder.add(unitSphere, skin, "rough", local(side * 0.35, 0.16, 0.08, 0.06, 0.06, 0.06));
-    }
+  const shirt = SHIRTS[Math.abs(Math.floor(Math.sin(seed * 12.9898 + 3 * 78.233) * 43758.5453)) % SHIRTS.length];
+  const look = child ? { beard: "none" as const } : {};
+  for (const part of bakeSeated(shirt, look, Math.abs(Math.round(seed * 7919)) % 100003, pose, child)) {
+    builder.add(part.geometry, part.color, RIDER_KIND[part.slot], matrix);
   }
 }
 

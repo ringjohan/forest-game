@@ -26,6 +26,35 @@ npm run preview
 
 Byggkommandot typkontrollerar koden och skapar en produktionsversion i `dist/`.
 
+### Grafik
+
+Grafiken har en dämpad, filmisk färgsättning med svala skuggor och varma
+högdagrar. På marken och inomhus renderas varje bildruta med 4× kantutjämning,
+och därefter räknas
+ambient ocklusion fram från djupbufferten. Den ger kontaktskuggor under fötter
+och möbler, i klädveck och där föremål möter marken. Solens skuggkarta är
+4096 × 4096 bildpunkter, cirka 2 cm per skuggtexel nära spelaren. Den följer
+kameran och tonar ut mjukt i kanten i stället för att klippas av.
+
+Människorna har vuxna proportioner och skinnade skelett med armbågar, knän och
+huvud. De har modellerade ansikten med ögonlock, näsa, läppar och öron, händer
+med fingrar, sömmar, knappar, fickor, bälten och snörade kängor. Utstyrslarna
+varierar: vandrarjacka, vardagskläder, polisuniform med skärmmössa,
+kockrock och huvjacka med halsduk för tjuvarna. Hår, skägg och hudton varierar
+mellan personerna. På avstånd byter de till en lättare modell, och åkarna på
+tivolit är förposerade kopior av samma modell. Varulven är en sammanhängande,
+skulpterad kropp med skiktad päls, klor och glödande ögon.
+
+Huvudpersonen är en egen äventyrare, byggd i lager med verklig tjocklek. Längst
+in sitter en oblekt linneskjorta med snörd krage, och ovanpå den en vävd grön
+tunika med fransad fåll. Ytterst bär han en punsad läderväst med axelskydd,
+handledsskydd över fingerlösa handskar, ylleleggings och höga stövlar med
+pälskant. Ansiktet är skulpterat i en tät yta med käklinje, haka, näsa, läppar,
+ögonlock och skäggstubb. Det sidbenade håret består av hundratals hårslingor med
+lugg och lockar vid tinningarna. På ryggen hänger en målad sköld med en gyllene
+gran, och svärdet sitter i en läderskida vid vänster höft. När svärdet
+utrustas syns det i handen och skidan blir tom.
+
 ### Regressionstester
 
 Med utvecklingsservern igång, öppna

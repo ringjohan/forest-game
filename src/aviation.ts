@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { UNGRADED_LAYER } from "./post";
 import { circleIntersectsFootprint } from "./collision";
 import type { AircraftImpact } from "./crash-effects";
 
@@ -323,6 +324,7 @@ export class Aviation {
     }));
     display.rotation.y = Math.PI;
     display.position.set(0, 0.31, 1.942);
+    display.layers.set(UNGRADED_LAYER);
     interior.add(display);
     // Only thin frames cross the windscreen; there is intentionally no opaque windshield.
     for (const x of [-0.8, 0.8]) {

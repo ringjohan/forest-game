@@ -5,10 +5,13 @@ import type { Ride, RideInput, RideLook } from "./tivoli-kit";
 import { Coaster } from "./tivoli-coaster";
 import { BumperCars, Carousel, DropTower, FerrisWheel, StarFlyer } from "./tivoli-rides";
 import { GhostHouse } from "./tivoli-ghost";
+import { Character } from "./character";
+import type { CharacterLook } from "./character";
 
 /** Grönveds Tivoli: the park around the rides, its people and the player's ride session. */
 const BASE = PARK.ground;
 const TAU = Math.PI * 2;
+const UP = new THREE.Vector3(0, 1, 0);
 
 type Box = { minX: number; maxX: number; minZ: number; maxZ: number; top: number };
 type Circle = { x: number; z: number; r: number; top: number };
@@ -56,10 +59,11 @@ const LINES = [
   "Längst fram i Draken sitter man på drakens nacke. Då ser man rakt ner i fallet.",
   "Varulvarna vågar inte komma hit. Det är för mycket ljus och musik.",
 ];
-const SHIRTS = [0xd94f45, 0x3f7fc4, 0xf2c14e, 0x4fa36b, 0x9a5bc1, 0xf08a4b, 0x2f9fa6, 0xeeeeee, 0xe85aa8, 0x6d8b3a];
-const TROUSERS = [0x2d3b55, 0x4a4036, 0x5d6b7a, 0x2a2a2a, 0x6b4a3a];
-const SKINS = [0xe0b48e, 0xc58d63, 0x8d5b3d, 0xf1caa5];
-const HAIRS = [0x3b2c22, 0x7a4b25, 0xd8b26a, 0x1d1712, 0xa63c22, 0x9a9a9a];
+// Everyday, muted clothes; the colour of the park comes from the rides, lights and balloons.
+const SHIRTS = [0x8c4a3f, 0x3f5f7f, 0xa88a4e, 0x4f6f55, 0x6a5a7a, 0x9a6a48, 0x3d6466, 0xd8d2c4, 0x7d4a5c, 0x5a6a3a, 0x2f3a4a, 0x8a8478];
+const TROUSERS = [0x2c3442, 0x3a3631, 0x4b4a43, 0x23262b, 0x5a5444, 0x3d4a52];
+const SKINS = [0xd9ab88, 0xc99572, 0xa8714e, 0x7e5038, 0xe7c3a4, 0xb98463];
+const HAIRS = [0x2b2119, 0x3b2a1e, 0x5a3c24, 0x8a6a45, 0x1a1512, 0x6e4a32, 0x9b948c];
 const BALLOONS = [0xff3b3b, 0xffd23a, 0x3fa9ff, 0x5fd16b, 0xff7ad9, 0xffffff];
 
 function paving(base: string, brick: boolean): THREE.CanvasTexture {
@@ -98,13 +102,14 @@ function paving(base: string, brick: boolean): THREE.CanvasTexture {
 }
 
 /**
- * Park visitors drawn with a handful of instanced meshes: every body part of every person
- * is one instance, so dozens of walking people cost only a few draw calls.
+ * Park visitors: real, skinned people (with a lighter mesh at a distance) walking between the rides.
+ * Balloons and their strings are instanced so the whole crowd's balloons cost two draw calls.
  */
 class Crowd {
   readonly group = new THREE.Group();
   readonly people: Person[] = [];
-  private readonly parts: { mesh: THREE.InstancedMesh; place: (p: Person, i: number, m: THREE.Matrix4) => void; count: number; per: number }[] = [];
+  private readonly balloons: THREE.InstancedMesh;
+  private readonly strings: THREE.InstancedMesh;
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
   private readonly s = new THREE.Vector3();
@@ -113,69 +118,45 @@ class Crowd {
   constructor(people: Person[]) {
     this.group.name = "tivoli-besökare";
     this.people.push(...people);
-    const material = (roughness: number) => new THREE.MeshStandardMaterial({ roughness, color: 0xffffff });
-    const sphere = new THREE.SphereGeometry(1, 12, 8);
-    const limb = new THREE.CylinderGeometry(1, 1, 1, 8);
-    limb.translate(0, -0.5, 0);
-    const torso = sphere.clone();
-    const local = (person: Person, x: number, y: number, z: number, sx: number, sy: number, sz: number, rx = 0, rz = 0) => {
-      const k = person.scale;
-      this.q.setFromEuler(new THREE.Euler(rx, 0, rz));
-      return this.m.compose(this.v.set(x * k, y * k, z * k), this.q, this.s.set(sx * k, sy * k, sz * k)).premultiply(person.matrix);
-    };
-    const add = (geometry: THREE.BufferGeometry, roughness: number, per: number, color: (p: Person) => number, place: (p: Person, i: number, m: THREE.Matrix4) => void) => {
-      const mesh = new THREE.InstancedMesh(geometry, material(roughness), this.people.length * per);
+    for (const p of people) {
+      this.group.add(p.character.group);
+      p.character.group.scale.setScalar(p.scale);
+      // Children have relatively larger heads than scaled-down adults.
+      if (p.child) p.character.head.scale.setScalar(1.16);
+      p.character.waving = p.wave;
+    }
+    const withBalloon = people.filter(p => p.balloon !== undefined);
+    this.balloons = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.05 }), Math.max(1, withBalloon.length));
+    this.strings = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 4).translate(0, -0.5, 0), new THREE.MeshStandardMaterial({ color: 0xd8d4cc, roughness: 0.8 }), Math.max(1, withBalloon.length));
+    const c = new THREE.Color();
+    withBalloon.forEach((p, i) => this.balloons.setColorAt(i, c.set(p.balloon!)));
+    for (const mesh of [this.balloons, this.strings]) {
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.frustumCulled = false;
-      const c = new THREE.Color();
-      let index = 0;
-      for (const p of this.people) for (let i = 0; i < per; i++) mesh.setColorAt(index++, c.set(color(p)));
+      mesh.count = withBalloon.length;
       this.group.add(mesh);
-      this.parts.push({ mesh, place, count: this.people.length * per, per });
-    };
-    add(torso, 0.9, 1, p => p.shirt, (p, _i, m) => m.copy(local(p, 0, 1.25, 0, 0.24, 0.36, 0.17)));
-    add(sphere, 0.85, 1, p => p.skin, (p, _i, m) => m.copy(local(p, 0, 1.78, 0.01, 0.15, 0.17, 0.15)));
-    add(sphere, 1, 1, p => p.hair, (p, _i, m) => m.copy(local(p, 0, 1.84, -0.03, 0.155, 0.13, 0.155)));
-    add(limb, 0.9, 2, p => p.shirt, (p, i, m) => {
-      const side = i ? 1 : -1;
-      const swing = p.wave && side > 0 ? -2.6 + Math.sin(p.phase * 2) * 0.3 : Math.sin(p.phase) * 0.55 * side * p.stride;
-      m.copy(local(p, side * 0.27, 1.52, 0, 0.065, 0.58, 0.065, swing, side * 0.08));
-    });
-    add(sphere, 0.85, 2, p => p.skin, (p, i, m) => {
-      const side = i ? 1 : -1;
-      const swing = p.wave && side > 0 ? -2.6 + Math.sin(p.phase * 2) * 0.3 : Math.sin(p.phase) * 0.55 * side * p.stride;
-      m.copy(local(p, side * 0.28 + Math.sin(side * 0.08) * 0.6, 1.52 - Math.cos(swing) * 0.62, -Math.sin(swing) * 0.62, 0.065, 0.065, 0.065));
-    });
-    add(limb, 1, 2, p => p.trousers, (p, i, m) => {
-      const side = i ? 1 : -1;
-      m.copy(local(p, side * 0.11, 0.92, 0, 0.085, 0.86, 0.085, -Math.sin(p.phase) * 0.5 * side * p.stride));
-    });
-    add(sphere, 1, 2, () => 0x2a2420, (p, i, m) => {
-      const side = i ? 1 : -1;
-      const swing = -Math.sin(p.phase) * 0.5 * side * p.stride;
-      m.copy(local(p, side * 0.11, 0.92 - Math.cos(swing) * 0.88, -Math.sin(swing) * 0.88 + 0.06, 0.09, 0.06, 0.15));
-    });
-    add(sphere, 0.35, 1, p => p.balloon ?? 0xffffff, (p, _i, m) => {
-      if (p.balloon === undefined) { m.makeScale(0, 0, 0); return; }
-      m.copy(local(p, 0.45, 2.75 + Math.sin(p.phase * 0.5) * 0.05, 0.05, 0.28, 0.34, 0.28));
-    });
-    add(limb, 1, 1, () => 0xdddddd, (p, _i, m) => {
-      if (p.balloon === undefined) { m.makeScale(0, 0, 0); return; }
-      m.copy(local(p, 0.42, 2.42, 0.05, 0.006, 1.42, 0.006, 0, -0.06));
-    });
+    }
   }
 
-  update(): void {
-    for (const p of this.people) p.matrix.compose(p.position, this.q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.heading), this.s.set(1, 1, 1));
-    for (const part of this.parts) {
-      let index = 0;
-      for (const p of this.people) for (let i = 0; i < part.per; i++) {
-        part.place(p, i, this.m);
-        part.mesh.setMatrixAt(index++, this.m);
-      }
-      part.mesh.instanceMatrix.needsUpdate = true;
+  update(dt = 0, elapsed = 0): void {
+    let index = 0;
+    for (const p of this.people) {
+      const group = p.character.group;
+      group.position.copy(p.position);
+      group.rotation.y = p.heading;
+      p.character.update(dt, p.stride * p.speed, elapsed);
+      if (p.balloon === undefined) continue;
+      // Held in the right hand, bobbing on its string above the child.
+      p.matrix.compose(p.position, this.q.setFromAxisAngle(UP, p.heading), this.s.setScalar(p.scale));
+      const bob = Math.sin(elapsed * 1.7 + p.phase) * 0.05;
+      this.m.compose(this.v.set(0.3, 2.62 + bob, 0.06), this.q.identity(), this.s.set(0.28, 0.34, 0.28)).premultiply(p.matrix);
+      this.balloons.setMatrixAt(index, this.m);
+      this.m.compose(this.v.set(0.3, 2.3 + bob, 0.06), this.q.identity(), this.s.set(0.004, 1.48 + bob, 0.004)).premultiply(p.matrix);
+      this.strings.setMatrixAt(index, this.m);
+      index++;
     }
+    this.balloons.instanceMatrix.needsUpdate = this.strings.instanceMatrix.needsUpdate = true;
   }
 }
 
@@ -186,10 +167,8 @@ type Person = {
   position: THREE.Vector3;
   heading: number;
   scale: number;
-  shirt: number;
-  trousers: number;
-  skin: number;
-  hair: number;
+  child: boolean;
+  character: Character;
   balloon?: number;
   matrix: THREE.Matrix4;
   phase: number;
@@ -358,7 +337,8 @@ export class Tivoli {
     string.position.y = 0.53;
     skin.castShadow = true;
     balloon.add(skin, knot, string);
-    balloon.position.set(0.34, 1.0, 0.08);
+    // The string ends in the player's +X hand.
+    balloon.position.set(0.24, 0.86, 0.04);
     balloon.name = "ballong";
     playerGroup.add(balloon);
     this.balloon = balloon;
@@ -835,9 +815,10 @@ export class Tivoli {
     let seed = 7;
     const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
     const pick = <T,>(list: T[]) => list[Math.floor(random() * list.length)];
-    const person = (x: number, z: number, heading: number, role: string, walker: boolean, child = false): Person => ({
+    const person = (x: number, z: number, heading: number, role: string, walker: boolean, child = false, look: CharacterLook = {}, shirt = pick(SHIRTS)): Person => ({
       name: pick(NAMES), role, line: pick(LINES), position: new THREE.Vector3(x, BASE, z), heading,
-      scale: child ? 0.68 + random() * 0.12 : 0.94 + random() * 0.12, shirt: pick(SHIRTS), trousers: pick(TROUSERS), skin: pick(SKINS), hair: pick(HAIRS),
+      scale: child ? 0.68 + random() * 0.12 : 0.95 + random() * 0.1, child,
+      character: new Character(shirt, false, { trousers: pick(TROUSERS), skin: pick(SKINS), hair: pick(HAIRS), beard: child ? "none" : undefined, ...look }),
       balloon: child && random() < 0.5 ? pick(BALLOONS) : undefined, matrix: new THREE.Matrix4(), phase: random() * TAU, stride: 0, wave: false,
       speed: child ? 1.5 + random() * 0.4 : 1.15 + random() * 0.35, route: [], pause: random() * 3, lane: random() < 0.5 ? 147.6 : 152.4, walker,
     });
@@ -848,16 +829,16 @@ export class Tivoli {
     // Vendors behind their counters.
     for (const stand of this.stands) {
       const north = stand.front.z < 150;
-      const p = person(stand.front.x + (stand.kind === "balloon" ? -1.4 : 0), stand.front.z + (north ? -2.3 : 2.3) + (stand.kind === "balloon" ? (north ? 1.2 : -1.2) : 0), north ? 0 : Math.PI, `Säljare · ${stand.name}`, false);
+      const food = stand.kind === "food";
+      const p = person(stand.front.x + (stand.kind === "balloon" ? -1.4 : 0), stand.front.z + (north ? -2.3 : 2.3) + (stand.kind === "balloon" ? (north ? 1.2 : -1.2) : 0), north ? 0 : Math.PI, `Säljare · ${stand.name}`, false, false,
+        food ? { outfit: "cook" } : { variant: 1 }, food ? 0xf1eee6 : 0x7a3b34);
       p.name = stand.vendor;
       p.line = `Välkommen till ${stand.name}! Tryck E vid disken.`;
-      p.shirt = 0xf6ecd2;
       people.push(p);
     }
     // Ride hosts and short queues.
     for (const ride of this.rides) {
-      const host = person(ride.entrance.x + 1.6, ride.entrance.z, 0, `Åkvärd · ${ride.name}`, false);
-      host.shirt = 0x2f6b4f;
+      const host = person(ride.entrance.x + 1.6, ride.entrance.z, 0, `Åkvärd · ${ride.name}`, false, false, { variant: 1, trousers: 0x2a2d30 }, 0x2f5644);
       host.line = `Välkommen till ${ride.name}! Ställ dig vid ingången och tryck E för att åka.`;
       host.heading = host.position.z < 150 ? 0 : Math.PI;
       people.push(host);
@@ -868,7 +849,10 @@ export class Tivoli {
       people.push(q);
     }
     for (let k = 0; k < 3; k++) people.push(person(179.5 + k * 0.8, 163.6 - k * 0.4, Math.PI, "Köar till Fritt fall", false, k === 1));
-    for (const p of people) if (!p.walker && random() < 0.25 && !p.role.startsWith("Säljare") && !p.role.startsWith("Åkvärd")) p.wave = true;
+    // Waving uses its own sequence so outfit choices above never change who waves.
+    let waveSeed = 11;
+    const waveRandom = () => { waveSeed = (waveSeed * 16807) % 2147483647; return (waveSeed - 1) / 2147483646; };
+    for (const p of people) if (!p.walker && !p.role.startsWith("Säljare") && !p.role.startsWith("Åkvärd") && waveRandom() < 0.3) p.wave = true;
     return people;
   }
 
@@ -921,8 +905,7 @@ export class Tivoli {
       p.position.z += Math.cos(p.heading) * speed * dt * Math.max(0, Math.cos(want - p.heading));
       p.phase += dt * speed * 4.2;
     }
-    void elapsed;
-    this.crowd.update();
+    this.crowd.update(dt, elapsed);
   }
 }
 

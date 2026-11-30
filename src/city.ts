@@ -1279,14 +1279,8 @@ export class City {
 
   private makeOfficers(): void {
     for (const [i, [x, z]] of [[-320, 285], [-20, 5], [80, -8], [160, -170]].entries()) {
-      const character = new Character(0x234878, false);
+      const character = new Character(0x22324a, false, { outfit: "police", build: i % 2 ? "female" : "male", beard: "none" });
       character.group.position.set(x, 0, z);
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.13, 10), new THREE.MeshStandardMaterial({ color: 0x183256 }));
-      cap.position.y = 2.1;
-      character.group.add(cap);
-      const badge = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.12, 0.05), new THREE.MeshStandardMaterial({ color: 0xffd265 }));
-      badge.position.set(0.13, 1.4, 0.27);
-      character.group.add(badge);
       this.scene.add(character.group);
       this.officers.push({ character, home: character.group.position.clone(), name: ["Sam", "Kim", "Alex", "Robin"][i] });
     }

@@ -212,23 +212,16 @@ export class VenueInterior {
   }
 
   private resident(layout: Layout, role: string, line: string, x: number, z: number, color: number, seated = false, endZ?: number): void {
-    const character = new Character(color, false);
+    const character = new Character(role === "Kock" ? 0xf1eee6 : color, false, role === "Kock" ? { outfit: "cook" } : {});
     character.group.position.set(x, 0, z);
     character.group.rotation.y = seated ? Math.PI : 0;
     character.setSeated(seated);
-    if (role === "Kock") this.cookHat(character);
     layout.group.add(character.group);
     layout.residents.push({
       character, name: "", role, line, seated, waypoint: 1,
       route: endZ === undefined ? [] : [new THREE.Vector3(x, 0, z), new THREE.Vector3(x, 0, endZ)],
     });
     character.update(0, 0, 0);
-  }
-
-  private cookHat(character: Character): void {
-    const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.2, 0.3, 12), this.cream);
-    hat.position.y = 2.18;
-    character.group.add(hat);
   }
 
   private diningTable(layout: Layout, x: number, z: number, occupied: boolean): void {

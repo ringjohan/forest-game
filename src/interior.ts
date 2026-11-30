@@ -16,7 +16,8 @@ export class Interior {
   readonly spawn = new THREE.Vector3(0, 0, 4.4);
   readonly exit = new THREE.Vector3(0, 0, 5.8);
   private readonly bed: Footprint = { x: -5.2, z: -3.6, halfX: 1.55, halfZ: 2.25 };
-  readonly sleepingPosition = new THREE.Vector3(this.bed.x, 1.53, this.bed.z + 0.35);
+  // The sleeper's back (about 13 cm behind the origin) rests on the blanket top at 1.18 m.
+  readonly sleepingPosition = new THREE.Vector3(this.bed.x, 1.31, this.bed.z + 0.35);
   readonly sleepingRotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
   private readonly furniture: Footprint[] = [];
   private readonly boxGeometry = new THREE.BoxGeometry(1, 1, 1);

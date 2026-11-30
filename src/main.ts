@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { loadCityAssets } from "./city-assets";
-import { Character } from "./character";
+import { Character, PLAYER_COAT, PLAYER_LOOK } from "./character";
+import type { CharacterLook } from "./character";
 import { ForestAudio } from "./audio";
 import { World, PATHS } from "./world";
 import type { House } from "./world";
@@ -25,7 +26,11 @@ import { TREEHOUSE } from "./treehouse";
 import type { TreehouseAction } from "./treehouse";
 import { PARK } from "./tivoli-layout";
 import type { ParkRide, TivoliAction } from "./tivoli";
+import { PostProcessing, softenShadowEdges } from "./post";
 import "./style.css";
+
+const SHADOW_MAP_SIZE = 4096;
+const SHADOW_HALF = 40;
 
 const icons = {
   tree: '<path d="m12 2-6 9h4l-6 8h6v3h4v-3h6l-6-8h4L12 2Z"/><path d="M12 8v11"/>',
@@ -93,7 +98,7 @@ element("app").innerHTML = `
     </div>
     <div class="quest"><div class="small-label">Din första vandring</div><div id="quest-title" class="quest-title">Lär känna Grönved</div><p id="quest-text">Besök skogens ${LANDMARKS.length} byar <span id="visited-count">0 / ${LANDMARKS.length}</span></p><div id="quest-progress" class="quest-progress">${LANDMARKS.map(() => "<span></span>").join("")}</div></div>
     <div class="minimap-wrap"><button id="open-map" class="minimap-button" title="Öppna kartan (M)" aria-label="Öppna kartan"><canvas id="minimap" width="300" height="300"></canvas><span class="map-n">N</span></button><div class="map-hint"><kbd>M</kbd> Visa kartan</div></div>
-    <div class="survival-hud"><div><span id="health-label">Hälsa 100 / 100</span><progress id="health" max="100" value="100" aria-label="Hälsa"></progress></div><p id="safety-status">Utforska i dagsljuset.</p><button id="open-inventory"><kbd>B</kbd> Ryggsäck</button><span id="weapon-status">Svärdet ligger i ryggsäcken</span></div>
+    <div class="survival-hud"><div><span id="health-label">Hälsa 100 / 100</span><progress id="health" max="100" value="100" aria-label="Hälsa"></progress></div><p id="safety-status">Utforska i dagsljuset.</p><button id="open-inventory"><kbd>B</kbd> Ryggsäck</button><span id="weapon-status">Svärdet vilar i skidan</span></div>
     <div id="bottom-controls" class="bottom-controls"><span><kbd>Space</kbd> Hoppa</span><span><kbd>Shift</kbd> Spring</span><span><kbd>F</kbd> Svärdshugg</span></div>
     <div id="bow-sight" class="bow-sight" hidden><div class="reticle"></div><p id="bow-hint">Vänsterklick / F · Skjut<br>Dra höger musknapp · Sikta · Scrolla · Zooma<br>Q · Lämna siktet · Obegränsat med pilar</p><strong id="arrow-feedback" role="status"></strong></div>
     <div id="interaction" class="interaction" hidden><kbd>E</kbd><span id="interaction-text"></span></div>
@@ -229,9 +234,13 @@ element("fullscreen").addEventListener("click", async () => {
 async function init(): Promise<void> {
   // Let the loading screen paint before generating the world.
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance", logarithmicDepthBuffer: true });
+  softenShadowEdges();
+  // Antialiasing happens in the multisampled HDR target of the post-processing pipeline.
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", logarithmicDepthBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
+  const post = new PostProcessing(renderer);
+  post.setSize(window.innerWidth, window.innerHeight, Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -284,15 +293,16 @@ async function init(): Promise<void> {
   const sun = new THREE.DirectionalLight(0xffe0a5, 3.3);
   sun.position.set(-60, 90, 35);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = -48;
-  sun.shadow.camera.right = 48;
-  sun.shadow.camera.top = 48;
-  sun.shadow.camera.bottom = -48;
+  // ~2 cm shadow texels near the player keep fingers, straps and chair legs in the shadows.
+  sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+  sun.shadow.camera.left = -SHADOW_HALF;
+  sun.shadow.camera.right = SHADOW_HALF;
+  sun.shadow.camera.top = SHADOW_HALF;
+  sun.shadow.camera.bottom = -SHADOW_HALF;
   sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = 230;
-  sun.shadow.normalBias = 0.035;
-  sun.shadow.bias = -0.00012;
+  sun.shadow.camera.far = 260;
+  sun.shadow.normalBias = 0.022;
+  sun.shadow.bias = -0.00006;
   sun.shadow.radius = 2;
   scene.add(sun, sun.target);
   element("loading").textContent = "Laddar stadens material, bilmodell och uteserveringar ...";
@@ -396,20 +406,20 @@ async function init(): Promise<void> {
   const sleepTransition = 0.65;
   const wakeTime = sleepTransition + 1.8;
   const sleepDuration = wakeTime + sleepTransition;
-  const player = new Character();
+  const player = new Character(PLAYER_COAT, true, PLAYER_LOOK);
   player.group.position.set(SPAWN.x, world.heightAt(SPAWN.x, SPAWN.z), SPAWN.z);
   player.group.rotation.y = Math.PI;
   scene.add(player.group);
 
   const npcData = [
-    { name: "Alva", role: "Björkbys trädgårdsmästare", color: 0x987957, line: "Välkommen till Björkby, vandrare. Stigen åt höger leder mot Sjögläntan och det stilla vattnet. Åt vänster, uppe bland tallarna, hittar du Tallvik. Men glöm inte att stanna och lyssna på skogen ibland." },
-    { name: "Nils", role: "Fiskare i Sjögläntan", color: 0x637b87, line: "God morgon! Det är något särskilt med ljuset över sjön i dag. Här i Sjögläntan låter vi dagarna ta sin tid. Följ stranden en stund om du vill ha en fin utsikt — men vattnet är för djupt för att vada i." },
-    { name: "Edda", role: "Tallviks skogsvaktare", color: 0x9a6554, line: "Du hittade hela vägen hit! De äldsta träden står bortom byn. Där finns ingen stig, men du kan vandra fritt mellan stammarna. Grönved är som vackrast när man inte har bråttom någonstans." },
-    { name: "Liv", role: "Värd i den södra byn", color: 0x807499, line: "Här finns alltid ett hus att vila i. När mörkret faller stryker varulvar mellan träden. Gå fram till en dörr och tryck E för att söka skydd. Ditt svärd ligger i ryggsäcken — öppna den med B." },
+    { name: "Alva", role: "Björkbys trädgårdsmästare", color: 0x7d6a4c, look: { build: "female", outfit: "traveller", hairStyle: "bun", hair: 0x9a9289, trousers: 0x4a4434, accent: 0x7a5d46 } as CharacterLook, line: "Välkommen till Björkby, vandrare. Stigen åt höger leder mot Sjögläntan och det stilla vattnet. Åt vänster, uppe bland tallarna, hittar du Tallvik. Men glöm inte att stanna och lyssna på skogen ibland." },
+    { name: "Nils", role: "Fiskare i Sjögläntan", color: 0x4f6170, look: { build: "male", outfit: "traveller", hairStyle: "crop", beard: "full", hair: 0x6e5a4a, trousers: 0x3a3a34, accent: 0x8a7b62 } as CharacterLook, line: "God morgon! Det är något särskilt med ljuset över sjön i dag. Här i Sjögläntan låter vi dagarna ta sin tid. Följ stranden en stund om du vill ha en fin utsikt — men vattnet är för djupt för att vada i." },
+    { name: "Edda", role: "Tallviks skogsvaktare", color: 0x5c4a38, look: { build: "female", outfit: "traveller", hairStyle: "long", hair: 0x6a3a22, trousers: 0x3e4234, accent: 0x4b5a44 } as CharacterLook, line: "Du hittade hela vägen hit! De äldsta träden står bortom byn. Där finns ingen stig, men du kan vandra fritt mellan stammarna. Grönved är som vackrast när man inte har bråttom någonstans." },
+    { name: "Liv", role: "Värd i den södra byn", color: 0x6b5f78, look: { build: "female", outfit: "casual", hairStyle: "short", hair: 0x2b2119, variant: 0 } as CharacterLook, line: "Här finns alltid ett hus att vila i. När mörkret faller stryker varulvar mellan träden. Gå fram till en dörr och tryck E för att söka skydd. Ditt svärd hänger i skidan vid höften — dra det med 1 eller via ryggsäcken, B." },
   ];
   const npcs = npcData.map((data, i) => {
     const landmark = LANDMARKS[i];
-    const character = new Character(data.color, false);
+    const character = new Character(data.color, false, data.look);
     const x = landmark.x + 2.4;
     const z = landmark.z + 2;
     character.group.position.set(x, world.heightAt(x, z), z);
@@ -432,7 +442,11 @@ async function init(): Promise<void> {
   const npcDirection = new THREE.Vector3();
   const shadowCenter = new THREE.Vector3();
   const sunOffset = new THREE.Vector3(-60, 90, 35);
-  const shadowStep = 96 / 2048;
+  const shadowTexel = SHADOW_HALF * 2 / SHADOW_MAP_SIZE;
+  const sunAxisX = new THREE.Vector3();
+  const sunAxisY = new THREE.Vector3();
+  new THREE.Matrix4().lookAt(sunOffset, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)).extractBasis(sunAxisX, sunAxisY, new THREE.Vector3());
+  const viewForward = new THREE.Vector3();
   let elapsed = 0;
   let lastTime = performance.now();
   let lastMapUpdate = 0;
@@ -491,7 +505,7 @@ async function init(): Promise<void> {
     player.equipSword(survival.equipped);
     element("equip-sword").textContent = survival.equipped ? "Stoppa undan svärdet" : "Utrusta svärdet";
     element("equip-sword").setAttribute("aria-pressed", String(survival.equipped));
-    element("weapon-status").textContent = survival.equipped ? "Svärd utrustat · F för att hugga" : "Svärdet ligger i ryggsäcken";
+    element("weapon-status").textContent = survival.equipped ? "Svärd utrustat · F för att hugga" : "Svärdet vilar i skidan";
   }
   element("equip-sword").addEventListener("click", equipSword);
   function equipTool(next: "bow" | "rod"): void {
@@ -736,7 +750,7 @@ async function init(): Promise<void> {
     player.equipSword(!inCity && !aviation.active && survival.equipped);
     document.body.classList.toggle("in-city", inCity);
     element("travel-label").textContent = inCity ? "Snabbresa till Grönved" : "Snabbresa till Norrhamn City";
-    element("weapon-status").textContent = inCity ? "Trygg stad · Svärdet vilar" : survival.equipped ? "Svärd utrustat · F för att hugga" : "Svärdet ligger i ryggsäcken";
+    element("weapon-status").textContent = inCity ? "Trygg stad · Svärdet vilar" : survival.equipped ? "Svärd utrustat · F för att hugga" : "Svärdet vilar i skidan";
     element("bottom-controls").innerHTML = inCity
       ? "<span><kbd>E</kbd> Fordon / prata</span><span><kbd>M</kbd> Världskarta / flygplats</span>"
       : "<span><kbd>Space</kbd> Hoppa</span><span><kbd>Shift</kbd> Spring</span><span><kbd>F</kbd> Svärdshugg</span>";
@@ -1593,6 +1607,7 @@ async function init(): Promise<void> {
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    post.setSize(innerWidth, innerHeight, Math.min(devicePixelRatio, 2));
     space?.resize(innerWidth, innerHeight, Math.min(devicePixelRatio, 2));
   });
   canvas.addEventListener("webglcontextlost", (event) => {
@@ -1755,7 +1770,7 @@ async function init(): Promise<void> {
       element("weapon-status").textContent = treehouse.climbing ? "Klättrar · Utrustningen vilar"
         : tool === "bow" ? "Pilbåge · Q sikte · F skjut · Obegränsade pilar"
         : tool === "rod" ? "Fiskespö utrustat · Fiske kommer senare"
-        : survival.equipped ? "Svärd utrustat · F för att hugga" : "Svärdet ligger i ryggsäcken";
+        : survival.equipped ? "Svärd utrustat · F för att hugga" : "Svärdet vilar i skidan";
     }
     element("police-hud").hidden = !jailed && !police.wanted;
     const policeTitle = jailed ? `Fängelse · ${Math.ceil(jailRemaining)} s kvar` : `Efterlyst · ${police.reason}`;
@@ -2111,8 +2126,14 @@ async function init(): Promise<void> {
       }
       updateCamera(dt);
       shadowCenter.copy(globalPosition());
-      shadowCenter.x = Math.round(shadowCenter.x / shadowStep) * shadowStep;
-      shadowCenter.z = Math.round(shadowCenter.z / shadowStep) * shadowStep;
+      // Most of the shadow map goes where the camera looks, not behind it.
+      camera.getWorldDirection(viewForward).setY(0);
+      if (viewForward.lengthSq() > 1e-4) shadowCenter.addScaledVector(viewForward.normalize(), SHADOW_HALF * 0.4);
+      // Snap to whole texels in light space so shadow edges stay still while walking or turning.
+      const sunU = shadowCenter.dot(sunAxisX);
+      const sunV = shadowCenter.dot(sunAxisY);
+      shadowCenter.addScaledVector(sunAxisX, Math.round(sunU / shadowTexel) * shadowTexel - sunU)
+        .addScaledVector(sunAxisY, Math.round(sunV / shadowTexel) * shadowTexel - sunV);
       sun.position.copy(shadowCenter).add(sunOffset);
       sun.target.position.copy(shadowCenter);
       sky.position.copy(camera.position);
@@ -2128,13 +2149,14 @@ async function init(): Promise<void> {
         }
       }
       if (spaceActive && space) space.render();
-      else renderer.render(jailed ? jail.scene : currentVenue ? venueInterior.scene : currentGhost ? tivoli.ghost.scene : currentHouse ? interior.scene : outsideScene(), camera);
+      else if (indoors()) post.render(jailed ? jail.scene : currentVenue ? venueInterior.scene : currentGhost ? tivoli.ghost.scene : interior.scene, camera);
+      else post.render(outsideScene(), camera, aviation.active || launching());
     }
     requestAnimationFrame(frame);
   }
   updateCamera(0);
   city.update(0, survival.daylight, worldToCity(globalPosition()));
-  renderer.render(scene, camera);
+  post.render(scene, camera);
   element<HTMLButtonElement>("start").disabled = false;
   element("start").innerHTML = `<span>Börja din vandring</span>${icon("arrow")}`;
   element("loading").hidden = true;
